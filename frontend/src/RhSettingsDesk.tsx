@@ -1,3 +1,4 @@
+import {rhRegistrationRequest,useRhRegistration} from './rh/registration';
 import RhHolidayCalendar from './RhHolidayCalendar';
 import {useEffect,useState,type FormEvent} from 'react';
 import {Plus,Save,X} from 'lucide-react';
@@ -16,7 +17,7 @@ export default function RhSettingsDesk({token}:{token:string}){
  const [data,setData]=useState<Data|null>(null),[page,setPage]=useState(1);
  const [error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false);
  const [form,setForm]=useState(empty),[taxDate,setTaxDate]=useState(''),[taxReason,setTaxReason]=useState('');
- const [scales,setScales]=useState<Scale[]>([first]),[tab,setTab]=useState<'parametros'|'irps'|'feriados'>('parametros');
+ const [scales,setScales]=useState<Scale[]>([first]),[tab,setTab]=useState<'parametros'|'irps'|'feriados'|'departamentos'>('parametros');
  const [reload,setReload]=useState(0),[adding,setAdding]=useState(false);
  const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Africa/Maputo'}).format(new Date());
  const vigencia=(from:string,to:string|null)=>from>today?<Badge tone="info">A partir de {date(from)}</Badge>:to&&to<today?<Badge tone="neutral">Terminado</Badge>:<Badge tone="ok">Em vigor</Badge>;
@@ -41,16 +42,17 @@ export default function RhSettingsDesk({token}:{token:string}){
  return <section className="cis-panel cis-proposals">
   <div className="rh-toolbar">
    <div className="cis-home-tabs rh-tabs" role="tablist" aria-label="Definições de RH" style={{margin:0}}>
-    {([['parametros','Parâmetros'],['irps','Escalões de IRPS'],['feriados','Feriados']] as const).map(([k,l])=><button key={k} type="button" role="tab" aria-selected={tab===k} className={tab===k?'selected':''} onClick={()=>{setTab(k);setAdding(false);}}>{l}</button>)}
+    {([['parametros','Parâmetros'],['irps','Escalões de IRPS'],['feriados','Feriados'],['departamentos','Departamentos']] as const).map(([k,l])=><button key={k} type="button" role="tab" aria-selected={tab===k} className={tab===k?'selected':''} onClick={()=>{setTab(k);setAdding(false);}}>{l}</button>)}
    </div>
-   {tab!=='feriados'&&<div className="rh-toolbar-end">{!adding?<button type="button" className="rh-primary" disabled={!data} onClick={()=>setAdding(true)}><Plus size={16}/> {tab==='parametros'?'Nova versão de parâmetro':'Nova tabela de IRPS'}</button>
+   {(tab==='parametros'||tab==='irps')&&<div className="rh-toolbar-end">{!adding?<button type="button" className="rh-primary" disabled={!data} onClick={()=>setAdding(true)}><Plus size={16}/> {tab==='parametros'?'Nova versão de parâmetro':'Nova tabela de IRPS'}</button>
     :<button type="button" className="cis-edit-action" onClick={()=>setAdding(false)}><X size={15}/> Fechar formulário</button>}</div>}
   </div>
-  <p className="rh-note" style={{marginBottom:14}}>{tab==='parametros'?'Cada alteração cria uma nova versão com data de início; as anteriores ficam no histórico. Um parâmetro de colaborador prevalece sobre o de categoria, que prevalece sobre o de empresa e o geral.'
-   :tab==='irps'?'Cada tabela vale a partir da sua data; a folha usa a tabela em vigor na data do período.':'O calendário de uma empresa substitui o geral nesse ano.'}</p>
+  {tab!=='departamentos'&&<p className="rh-note" style={{marginBottom:14}}>{tab==='parametros'?'Cada alteração cria uma nova versão com data de início; as anteriores ficam no histórico. Um parâmetro de colaborador prevalece sobre o de categoria, que prevalece sobre o de empresa e o geral.'
+   :tab==='irps'?'Cada tabela vale a partir da sua data; a folha usa a tabela em vigor na data do período.':'O calendário de uma empresa substitui o geral nesse ano.'}</p>}
   {error&&<p role="alert" className="cis-table-error">{error}</p>}
   {notice&&<p role="status" className="cis-msg-notice">{notice}</p>}
   {!data&&!error&&<p role="status">A carregar Definições de RH…</p>}
+  {tab==='departamentos'&&<RhDepartments token={token}/>}
   {data&&tab==='feriados'&&<RhHolidayCalendar token={token}/>}
   {data&&tab==='parametros'&&<>
    {adding&&<form className="rh-form" onSubmit={e=>void write(e,'parametros',{...form,effective_to:form.effective_to||null})}>
@@ -91,4 +93,36 @@ export default function RhSettingsDesk({token}:{token:string}){
    </details>)}
   </>}
  </section>;
+}
+
+function RhDepartments({token}:{token:string}){
+ const {options,optionsError,refresh}=useRhRegistration(token);
+ const [branch,setBranch]=useState(''),[name,setName]=useState('');
+ const [busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
+ const departments=options?.departments.filter(d=>String(d.branch_id)===branch)??[];
+ async function save(e:FormEvent){
+  e.preventDefault();
+  if(busy||!branch||!name.trim())return;
+  setBusy(true);setError('');setNotice('');
+  try{
+   await rhRegistrationRequest(token,'departamentos',{method:'POST',body:JSON.stringify({branch_id:Number(branch),name:name.trim()})});
+   setName('');setNotice('Departamento cadastrado.');refresh();
+  }catch(err){setError((err as Error).message);}finally{setBusy(false);}
+ }
+ return <>
+  {(error||optionsError)&&<p role="alert" className="cis-table-error">{error||optionsError}</p>}
+  {notice&&<p role="status">{notice}</p>}
+  {!options&&!optionsError&&<p role="status">A carregar os balcões…</p>}
+  {options?.branches.length===0&&<p>Cadastre primeiro um balcão activo em Definições › Agências.</p>}
+  {!!options?.branches.length&&<form className="rh-form" onSubmit={e=>void save(e)}>
+   <div className="rh-fields">
+    <label className="cis-profile-field"><span>Balcão</span><select required value={branch} disabled={busy} onChange={e=>{setBranch(e.target.value);setError('');setNotice('');}}>
+     <option value="">Seleccione um balcão</option>{options.branches.map(b=><option key={b.id} value={b.id}>{b.nome}</option>)}
+    </select></label>
+    <label className="cis-profile-field"><span>Novo departamento</span><input required maxLength={120} value={name} disabled={busy||!branch} onChange={e=>setName(e.target.value)}/></label>
+   </div>
+   <button className="rh-primary" disabled={busy||!branch||!name.trim()}><Plus size={16}/> Adicionar departamento</button>
+  </form>}
+  {branch&&(departments.length?<ul>{departments.map(d=><li key={d.id}>{d.name}</li>)}</ul>:<p>Este balcão ainda não tem departamentos cadastrados.</p>)}
+ </>;
 }
