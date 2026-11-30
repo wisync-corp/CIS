@@ -80,7 +80,7 @@ final class ContractCollectionController extends Controller
     }
 
     /** Cálculo único do valor devido, em cêntimos. */
-    private function quote(object $row,string $date,bool $multa,?array $rule=null,?object $user=null,int $alreadyPaid=0,?array $model=null): array
+    private function quote(object $row,string $date,bool $multa,?array $rule=null,?object $user=null,int $alreadyPaid=0): array
     {
         $today=CarbonImmutable::createFromFormat('!Y-m-d',$date);
         $due=self::date($row->{'Data de Cobrança'},'Data de cobrança');
@@ -126,11 +126,6 @@ final class ContractCollectionController extends Controller
             $origem='historico';
         }
         abort_unless($baseC>0,409,'Valor a pagar inválido nesta prestação.');
-        $modelInfo=null;
-        if ($model && ($model['modelo']??'contrato')!=='contrato') {
-            [$interestC,$baseC,$fineC,$modelInfo]=self::applyModel($row,$today,$due,$start,$model,$interestC,$baseC,$origem==='cis',$multa,$delay,$fineRate);
-            $avisos[]='Cobrança por outro modelo: '.$modelInfo['descricao'];
-        }
         $lateCharge=null;
         if ($rule!==null) {
             $principal=max(0,$baseC-$interestC);
@@ -148,7 +143,7 @@ final class ContractCollectionController extends Controller
         return [
             'parcela'=>(int)$row->{'Nº da Parcela'},
             'origem'=>$origem,
-            'dias_atraso'=>$delay,'mora_detalhe'=>$lateCharge,'modelo'=>$modelInfo,
+            'dias_atraso'=>$delay,'mora_detalhe'=>$lateCharge,
             'juros'=>(float)CashAccountLedger::amount($interestC),
             'multa'=>(float)CashAccountLedger::amount($fineC),
             'total'=>(float)CashAccountLedger::amount($total),
@@ -158,63 +153,6 @@ final class ContractCollectionController extends Controller
             'aviso'=>implode(' ',$avisos),
             '_cents'=>['juros'=>$interestC,'multa'=>$fineC,'total'=>$total],
         ];
-    }
-
-    /** Modelos de juros que a cobrança pode simular (o «contrato» é o cálculo contratual). */
-    public const MODELS=['contrato'=>'Modelo do contrato','fixo'=>'Juro fixo do período','variavel'=>'Juro variável diário','composto'=>'Juro composto mensal'];
-
-    /**
-     * Juros da prestação por outro modelo, sobre o capital desta prestação (Valor a Pagar − juros contratuais):
-     *  - fixo: capital × taxa (um período);
-     *  - variável: capital × taxa × dias desde o início do período até à data;
-     *  - composto: capital × ((1 + taxa)^n − 1), n = meses de 30 dias iniciados desde o início do período.
-     * Início do período: desembolso (Uma Parcela ou 1.ª prestação) ou vencimento − 30/7 dias nas seguintes.
-     * Contratos CIS em meticais inteiros (para cima); históricos com 2 casas.
-     */
-    private static function applyModel(object $row,CarbonImmutable $today,CarbonImmutable $due,CarbonImmutable $start,array $m,int $interestC,int $baseC,bool $whole,bool $multa,int $delay,float $fineRate): array
-    {
-        $principalC=max(0,$baseC-$interestC);
-        abort_unless($principalC>0,409,'Prestação sem capital para simular outro modelo.');
-        $rate=isset($m['taxa'])&&$m['taxa']!==null&&$m['taxa']!==''?(float)$m['taxa']:(float)$row->{'% de Juro'};
-        abort_if($rate<0||$rate>100,422,'Taxa do modelo inválida.');
-        $mp=(string)($row->{'M. Pagamento'}??'');
-        $weekly=stripos($mp,'seman')!==false;
-        $from=((int)$row->{'Nº da Parcela'}<=1||stripos($mp,'uma')!==false)?$start:max($start,$due->subDays($weekly?7:30));
-        $days=max(0,(int)$from->diffInDays($today,false));
-        $periods=max(1,(int)ceil($days/30));
-        $r=$rate/100;
-        $raw=match($m['modelo']) {
-            'fixo'=>$principalC*$r,
-            'variavel'=>$principalC*$r*$days,
-            'composto'=>$principalC*(pow(1+$r,$periods)-1),
-            default=>abort(422,'Modelo desconhecido.'),
-        };
-        $newInterestC=$whole?LegacyContractPricing::upwards($raw/100)*100:(int)round($raw);
-        $fineC=$multa&&$delay>0?($whole?LegacyContractPricing::upwards($newInterestC/100*$fineRate/100)*100:(int)round($newInterestC*$fineRate/100)):0;
-        $t=rtrim(rtrim(number_format($rate,4,',',''),'0'),',');
-        $desc=match($m['modelo']) {
-            'fixo'=>"juro fixo de {$t}% sobre ".CashAccountLedger::amount($principalC).' MT',
-            'variavel'=>"{$t}% ao dia × {$days} dia(s) sobre ".CashAccountLedger::amount($principalC).' MT',
-            'composto'=>"{$t}% ao mês composto × {$periods} mês(es) sobre ".CashAccountLedger::amount($principalC).' MT',
-        };
-        return [$newInterestC,$principalC+$newInterestC,$fineC,[
-            'modelo'=>$m['modelo'],'rotulo'=>self::MODELS[$m['modelo']],'taxa'=>$rate,'dias'=>$days,'periodos'=>$periods,
-            'capital'=>(float)CashAccountLedger::amount($principalC),'descricao'=>$desc,
-            'contratual'=>['juros'=>(float)CashAccountLedger::amount($interestC),'valor'=>(float)CashAccountLedger::amount($baseC)],
-        ]];
-    }
-
-    private static function modelRules(): array
-    {
-        return ['modelo'=>['nullable','in:'.implode(',',array_keys(self::MODELS))],
-            'taxa_modelo'=>['nullable','numeric','min:0','max:100'],
-            'motivo_modelo'=>['nullable','string','max:255']];
-    }
-
-    private static function modelOf(array $d): ?array
-    {
-        $m=$d['modelo']??null;
-        return $m&&$m!=='contrato'?['modelo'=>$m,'taxa'=>$d['taxa_modelo']??null]:null;
     }
 
     /** Data efectiva do recebimento: hoje (todos) ou passada (só administrador), nunca futura. */
@@ -264,12 +202,10 @@ final class ContractCollectionController extends Controller
     public function preview(Request $request, string $numero, int $ordem)
     {
         $this->admin($request);
-        if (is_string($request->input('taxa_modelo'))) $request->merge(['taxa_modelo'=>str_replace(',','.',trim($request->input('taxa_modelo')))]);
         $data=$request->validate([
             'data_pagamento'=>['required','date_format:Y-m-d'],
             'cobrar_multa'=>['required','boolean'],
             ...\App\Services\LateCharge::rules(),
-            ...self::modelRules(),
         ]);
 
         $db=DB::connection('mysql_legacy');
@@ -277,20 +213,8 @@ final class ContractCollectionController extends Controller
         abort_unless($row,404,'Prestação não encontrada.');
         $this->eligibility($db,$row);
         $this->paymentDate($row,$data['data_pagamento'],$request->user());
-        $q=$this->quote($row,$data['data_pagamento'],(bool)$data['cobrar_multa'],$data['mora']??null,$request->user(),0,self::modelOf($data));
+        $q=$this->quote($row,$data['data_pagamento'],(bool)$data['cobrar_multa'],$data['mora']??null,$request->user());
         unset($q['_cents']);
-        // Comparação: o valor desta prestação em cada modelo (à taxa indicada ou à do contrato).
-        $q['modelo_contrato']=['tipo'=>(string)$row->{'Tipo de Juro'},'estrategia'=>(string)($row->{'Estratégia de Cálculo'}??''),'taxa'=>(float)$row->{'% de Juro'}];
-        $q['comparacao']=[];
-        foreach (array_keys(self::MODELS) as $mid) {
-            try {
-                $c=$this->quote($row,$data['data_pagamento'],(bool)$data['cobrar_multa'],$data['mora']??null,$request->user(),0,
-                    $mid==='contrato'?null:['modelo'=>$mid,'taxa'=>$data['taxa_modelo']??null]);
-                $q['comparacao'][]=['modelo'=>$mid,'rotulo'=>self::MODELS[$mid],'juros'=>$c['juros'],'multa'=>$c['multa'],'total'=>$c['total'],
-                    'descricao'=>$c['modelo']['descricao']??'Cálculo contratual'];
-            } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) { /* modelo não aplicável a esta prestação */ }
-        }
-        $q['pode_mudar_modelo']=\App\Support\Permissions::can($request->user(),'definicoes');
         $q['registo_activo']=CashAccountLedger::flag('CIS_COLLECTION_WRITES_APPROVED')
             && CashAccountLedger::flag('CIS_CASH_WRITES_APPROVED')
             && CashAccountLedger::flag(CashAccountLedger::FLAG);
@@ -303,7 +227,6 @@ final class ContractCollectionController extends Controller
         abort_unless(CashAccountLedger::flag('CIS_COLLECTION_WRITES_APPROVED'),503,
             'A cobrança real ainda não foi activada no servidor.');
         CashAccountLedger::requireReady();
-        if (is_string($request->input('taxa_modelo'))) $request->merge(['taxa_modelo'=>str_replace(',','.',trim($request->input('taxa_modelo')))]);
         $data=$request->validate([
             'data_pagamento'=>['required','date_format:Y-m-d'],
             'cobrar_multa'=>['required','boolean'],
@@ -313,13 +236,7 @@ final class ContractCollectionController extends Controller
             'referencia'=>['required','string','min:4','max:60'],
             'idempotency_key'=>['required','uuid'],
             'confirmacao_recebimento'=>['required','accepted'],
-            ...self::modelRules(),
         ]);
-        if (self::modelOf($data)) {
-            // Cobrar por um modelo diferente do contrato: só o administrador, com motivo registado.
-            abort_unless(\App\Support\Permissions::can($request->user(),'definicoes'),403,'Só o administrador pode cobrar por um modelo diferente do contrato.');
-            abort_if(mb_strlen(trim((string)($data['motivo_modelo']??'')))<5,422,'Indique o motivo para cobrar por outro modelo.');
-        }
 
         $received=CashAccountLedger::cents($data['valor_recebido'],'valor_recebido');
         $key='contract:collect:'.strtolower($data['idempotency_key']);
@@ -346,7 +263,7 @@ final class ContractCollectionController extends Controller
             $this->eligibility($db,$row);
             $this->paymentDate($row,$data['data_pagamento'],$user);
             $this->cashDateOpen($account,$data['data_pagamento']);
-            $calc=$this->quote($row,$data['data_pagamento'],(bool)$data['cobrar_multa'],$data['mora']??null,$user,0,self::modelOf($data));
+            $calc=$this->quote($row,$data['data_pagamento'],(bool)$data['cobrar_multa'],$data['mora']??null,$user);
             $c=$calc['_cents'];
             if ($c['total']!==$received) {
                 throw ValidationException::withMessages(['valor_recebido'=>
@@ -374,7 +291,7 @@ final class ContractCollectionController extends Controller
                 'Data da Operação'=>$calc['data_pagamento'],
                 'Valor'=>CashAccountLedger::amount($c['total']),
                 'Tipo de Movimento'=>'Entradas',
-                'Descrição'=>mb_substr('[CAIXA:COBRANCA] Receita de Juros '.$numero.' P'.$calc['parcela'].(!empty($calc['modelo'])?' ('.$calc['modelo']['rotulo'].')':'').' | REF:'.$ref,0,255),
+                'Descrição'=>mb_substr('[CAIXA:COBRANCA] Receita de Juros '.$numero.' P'.$calc['parcela'].' | REF:'.$ref,0,255),
                 'usuario'=>mb_substr((string)$user->name,0,255),
                 'account_id'=>(int)$account->id,
                 'operation_key'=>$key,
@@ -386,8 +303,7 @@ final class ContractCollectionController extends Controller
                 'before'=>$row,'after'=>$after,'extracto_nr'=>$nr,'account_id'=>(int)$account->id,
                 'amount'=>CashAccountLedger::amount($c['total']),'evidence_reference'=>$ref,
                 'late_charge'=>$calc['mora_detalhe']??null,
-                'reason'=>($calc['origem']==='historico'?'Liquidação total de prestação histórica (VBA).':'Liquidação total.')
-                    .(!empty($calc['modelo'])?' Cobrado por '.mb_strtolower($calc['modelo']['rotulo']).': '.$calc['modelo']['descricao'].'. Motivo: '.trim((string)$data['motivo_modelo']).'.':''),
+                'reason'=>$calc['origem']==='historico'?'Liquidação total de prestação histórica (VBA).':'Liquidação total.',
                 'operation_key'=>$key,'performed_by'=>(int)$user->id,
             ]);
             $unpaid=$db->table('Contractos')->where('Nr do Contracto',$numero)

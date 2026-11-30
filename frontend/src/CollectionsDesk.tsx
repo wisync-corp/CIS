@@ -25,14 +25,11 @@ type ProfileResponse={
  contract_fields_divergent?:string[];columns_missing_in_database?:string[];
 };
 type ScenarioQuote={resultado:string;aviso:string;consulta_apenas:boolean;[key:string]:unknown};
-type ModelId='contrato'|'fixo'|'variavel'|'composto';
 type Quote={
  mora_detalhe?:LateChargeDetails|null;
  parcela:number;dias_atraso:number;juros:number;multa:number;total:number;total_texto:string;
  estado?:string;data_pagamento:string;aviso:string;origem?:'cis'|'historico';registo_activo?:boolean;
  taxa_renovacao?:number;encargos?:'cobrar'|'capitalizar';encargos_capitalizados?:number;
- modelo?:{modelo:string;rotulo:string;descricao:string}|null;modelo_contrato?:{tipo:string;estrategia:string;taxa:number};pode_mudar_modelo?:boolean;
- comparacao?:{modelo:ModelId;rotulo:string;juros:number;multa:number;total:number;descricao:string}[];
  nova_prestacao?:{parcela:number;data_inicio:string;data_vencimento:string;prazo:string;capital:string;juros:string;valor_a_pagar:string;juros_estimado:boolean}
 };
 type PaymentResult={registado:boolean;repetido:boolean;extracto_nr:number;conta?:string;saldo_conta_actual?:string;contrato_finalizado?:boolean;notice:string;total_texto?:string;valor?:string};
@@ -100,11 +97,6 @@ export default function CollectionsDesk({token,embeddedContract,embeddedProfile,
  const [reviewDate,setReviewDate]=useState(today());
  const [renewStart,setRenewStart]=useState('');
  const [renewCharges,setRenewCharges]=useState<''|'cobrar'|'capitalizar'>('');
- // Outro modelo de juros na cobrança (simulação; cobrar por ele exige o administrador e motivo).
- const [model,setModel]=useState<ModelId>('contrato');
- const [modelRate,setModelRate]=useState('');
- const [modelReason,setModelReason]=useState('');
- useEffect(()=>{setModel('contrato');setModelRate('');setModelReason('');},[selected,ord]);
  const [payDate,setPayDate]=useState(today());
  const [canChangeDate,setCanChangeDate]=useState(false);
  useEffect(()=>{const c=new AbortController();fetch(API+'/auth/me',{headers:{Authorization:'Bearer '+token,Accept:'application/json'},signal:c.signal}).then(r=>r.ok?r.json():null).then((u:{role?:string}|null)=>{if(!c.signal.aborted)setCanChangeDate(u?.role==='administrador');}).catch(()=>{});return()=>c.abort();},[token]);
@@ -246,8 +238,6 @@ export default function CollectionsDesk({token,embeddedContract,embeddedProfile,
  const lateSignature=lateRule?JSON.stringify(lateRule):'';
  const penalty=showLate&&legacyFine;
  const latePayload={cobrar_multa:penalty,...(lateRule?{mora:lateRule}:{})};
- const modelRateOk=modelRate.trim()===''||/^\d{1,3}([.,]\d{1,4})?$/.test(modelRate.trim());
- const modelPreview=!renewing?{...(model!=='contrato'?{modelo:model}:{}),...(modelRate.trim()&&modelRateOk?{taxa_modelo:modelRate.trim().replace(',','.')}:{})}:{};
  const flowReceived=paymentNature==='recebido';
  const flowNoReceipt=paymentNature==='nao_recebido';
  const hasChoice=flowReceived||flowNoReceipt;
@@ -256,7 +246,7 @@ export default function CollectionsDesk({token,embeddedContract,embeddedProfile,
  const canQuote=live&&flowReceived&&payDateOk&&(!showLate||!!lateSignature)&&(!renewing||/^\d{4}-\d{2}-\d{2}$/.test(renewStart))&&!!selectedInstallment&&installmentEligible(selectedInstallment);
  const refOk=evidenceRef.trim().length>=4;
  const canOpExecute=opMode&&(!showLate||!!lateSignature)&&!!scenarioQuote&&(mode!=='parcial'||(scenarioQuote as Record<string,unknown>).valor!=null)&&!!(scenarioQuote as Record<string,unknown>).registo_activo&&(opCash?(!!activeAccount&&refOk&&payDateOk):true)&&confirmReceipt&&!paying&&payWait===0;
- const canExecute=live&&flowReceived&&(!showLate||!!lateSignature)&&!!quote&&(renewing||model==='contrato'||(!!quote.pode_mudar_modelo&&modelReason.trim().length>=5))&&!!quote.registo_activo&&!!activeAccount&&refOk&&confirmReceipt&&!paying&&payWait===0;
+ const canExecute=live&&flowReceived&&(!showLate||!!lateSignature)&&!!quote&&!!quote.registo_activo&&!!activeAccount&&refOk&&confirmReceipt&&!paying&&payWait===0;
 
  function selectContract(numero:string){setSelected(numero);setEvents(null);setProfile(null);setPaymentNature(null);setMode('total');setView('resumo');setAccountId('');setChannel('');setEvidenceRef('');setLateDraft(lateInit);setQuote(null);setScenarioQuote(null);window.scrollTo({top:0,behavior:'smooth'});}
  function back(){setSelected(null);setProfile(null);setMessage('');setRefresh(v=>v+1);}
@@ -360,7 +350,7 @@ export default function CollectionsDesk({token,embeddedContract,embeddedProfile,
    const r=await fetch(API+'/cis/contractos/'+encodeURIComponent(selected)+'/prestacoes/'+ord+(renewing?'/renovar':'/cobrar'),{
     method:'POST',headers:{Authorization:'Bearer '+token,Accept:'application/json','Content-Type':'application/json'},
     body:JSON.stringify({data_pagamento:datePayment,...latePayload,...(renewing?{data_inicio:renewStart,...(renewCharges?{encargos:renewCharges}:{})}:{}),valor_recebido:quote.total_texto,
-     conta_id:Number(accountId),referencia:evidenceRef.trim(),idempotency_key:key,confirmacao_recebimento:true,...(!renewing&&model!=='contrato'?{...modelPreview,motivo_modelo:modelReason.trim()}:{})})
+     conta_id:Number(accountId),referencia:evidenceRef.trim(),idempotency_key:key,confirmacao_recebimento:true})
    });
    if(r.status===429){
     const wait=Math.min(120,Math.max(5,Number(r.headers.get('Retry-After'))||60));
@@ -382,7 +372,7 @@ export default function CollectionsDesk({token,embeddedContract,embeddedProfile,
   setMessage('');
   if(live)setQuoting(true);else setScenarioBusy(true);
   const endpoint=live?(renewing?'simular-renovacao':'simular-cobranca'):opMode?'simular-operacao':'simular-cenario';
-  const body=live?{data_pagamento:datePayment,...latePayload,...modelPreview,...(renewing?{data_inicio:renewStart,...(renewCharges?{encargos:renewCharges}:{})}:{})}:opMode?opBody():{
+  const body=live?{data_pagamento:datePayment,...latePayload,...(renewing?{data_inicio:renewStart,...(renewCharges?{encargos:renewCharges}:{})}:{})}:opMode?opBody():{
    operacao:mode,
    ...(mode==='parcial'?{valor_pago:paymentAmount.trim()}:{}),
    ...(mode==='capitalizar'?{periodo_referencia:Number(capitalPeriod),...(capitalRateTouched&&capitalRate.trim()?{taxa_informada:capitalRate.trim().replace(',','.')}:{})}:{}),
@@ -404,7 +394,7 @@ export default function CollectionsDesk({token,embeddedContract,embeddedProfile,
    finally{if(!ctrl.signal.aborted){setQuoting(false);setScenarioBusy(false);}}
   },400);
   return()=>{window.clearTimeout(timer);ctrl.abort();};
- },[selected,ord,view,selectedInstallment,activeOrder,modeAllowed,paymentDone,live,canQuote,mode,partialValid,capitalPeriod,capitalRate,capitalRateTouched,renewing,datePayment,penalty,showLate,lateSignature,renewStart,renewCharges,model,modelRate,paymentAmount,interestChoice,reviewDate,token,refresh]);
+ },[selected,ord,view,selectedInstallment,activeOrder,modeAllowed,paymentDone,live,canQuote,mode,partialValid,capitalPeriod,capitalRate,capitalRateTouched,renewing,datePayment,penalty,showLate,lateSignature,renewStart,renewCharges,paymentAmount,interestChoice,reviewDate,token,refresh]);
 
 
  return <section className={'cis-collections'+(embeddedContract?' cis-collections-embedded':'')}>
@@ -561,15 +551,6 @@ export default function CollectionsDesk({token,embeddedContract,embeddedProfile,
        {quote&&live&&<div className="cis-collections-quote"><div className="cis-collections-quote-title"><CheckCircle2 size={18}/><strong>Prévia calculada no servidor</strong></div>
         <dl><div><dt>Data</dt><dd>{date(quote.data_pagamento)}</dd></div><div><dt>Dias de atraso</dt><dd>{quote.dias_atraso}</dd></div><div><dt>Juros</dt><dd>{fmt(quote.juros)}</dd></div><div><dt>Juros de mora</dt><dd>{fmt(quote.multa)}</dd></div>{renewing&&!!quote.taxa_renovacao&&<div><dt>Taxa de renovação</dt><dd>{fmt(quote.taxa_renovacao)}</dd></div>}{renewing&&!!quote.encargos_capitalizados&&<div><dt>Encargos capitalizados</dt><dd>{fmt(quote.encargos_capitalizados)}</dd></div>}<div className="total"><dt>{renewing?(quote.encargos==='cobrar'&&(quote.multa>0||!!quote.taxa_renovacao)?'Juros e encargos a receber agora':'Juros a receber agora'):'Total proposto'}</dt><dd>{fmt(quote.total)}</dd></div><div><dt>Estado previsto</dt><dd>{renewing?'Renovado':quote.estado}</dd></div></dl>
         {quote.nova_prestacao&&<><h4>Nova prestação no mesmo contrato</h4><dl><div><dt>Prestação</dt><dd>{quote.nova_prestacao.parcela}</dd></div><div><dt>Início</dt><dd>{date(quote.nova_prestacao.data_inicio)}</dd></div><div><dt>Vencimento (automático)</dt><dd>{date(quote.nova_prestacao.data_vencimento)}</dd></div><div><dt>Prazo</dt><dd>{quote.nova_prestacao.prazo}</dd></div><div><dt>Capital</dt><dd>{fmt(quote.nova_prestacao.capital)}</dd></div><div><dt>Juros{quote.nova_prestacao.juros_estimado?' (estimados)':''}</dt><dd>{fmt(quote.nova_prestacao.juros)}</dd></div><div className="total"><dt>Prestação a pagar</dt><dd>{fmt(quote.nova_prestacao.valor_a_pagar)}</dd></div></dl></>}
-        {!renewing&&!!quote.comparacao?.length&&<div className="cis-model">
-         <h4>Modelo de cálculo</h4>
-         <p>Contrato: <b>juro {quote.modelo_contrato?.tipo?.toLowerCase()}</b>{quote.modelo_contrato?.estrategia?` · ${quote.modelo_contrato.estrategia}`:''} · taxa {String(quote.modelo_contrato?.taxa??'').replace('.',',')}%. Deseja usar outro modelo? Escolha um para simular o valor.</p>
-         <div className="cis-model-grid" role="radiogroup" aria-label="Modelo de cálculo">{quote.comparacao.map(c=><button key={c.modelo} type="button" role="radio" aria-checked={model===c.modelo} className={model===c.modelo?'on':''} onClick={()=>{setModel(c.modelo);setConfirmReceipt(false);setPayKey('');}}>
-          <span>{c.rotulo}{c.modelo==='contrato'&&<em>contratual</em>}</span><strong>{fmt(c.total)}</strong><small>juros {fmt(c.juros)}{c.multa?` · mora ${fmt(c.multa)}`:''}</small><small>{c.descricao}</small></button>)}</div>
-         <div className="cis-model-opts"><label>Taxa para simular (%)<input inputMode="decimal" value={modelRate} placeholder={String(quote.modelo_contrato?.taxa??'').replace('.',',')} onChange={e=>{setModelRate(e.target.value);setConfirmReceipt(false);setPayKey('');}} aria-invalid={!modelRateOk}/><small>Fixo: por período · Variável: por dia · Composto: por mês. Vazio = taxa do contrato.</small></label>
-          {model!=='contrato'&&(quote.pode_mudar_modelo?<label>Motivo para cobrar por este modelo<input value={modelReason} maxLength={255} placeholder="Ex.: acordo com o mutuário aprovado pela direcção" onChange={e=>setModelReason(e.target.value)}/><small>Obrigatório (mín. 5 caracteres); fica no histórico do contrato e no Extracto.</small></label>
-           :<p className="cis-model-lock">Simulação apenas: só o administrador pode cobrar por um modelo diferente do contrato.</p>)}</div>
-        </div>}
         {quote.aviso&&<p className="cis-collections-mode-hint">{quote.origem==='historico'?'Contrato histórico (VBA). ':''}{quote.aviso}</p>}
         {!quote.registo_activo&&<div className="cis-collections-planned"><LockKeyhole size={17}/><span>Registo real ainda não activado neste servidor. A prévia está correcta, mas o pagamento não pode ser gravado.</span></div>}</div>}
        </>}
