@@ -118,6 +118,29 @@ final class RhPayrollController extends Controller
         return $payload+['signature'=>hash_hmac('sha256',json_encode($payload,JSON_THROW_ON_ERROR),(string)config('app.key'))];
     }
 
+    public function simulate(Request $r)
+    {
+        $this->gate($r);
+        $money=['required','numeric','min:0','max:9999999999','decimal:0,2'];
+        $data=$r->validate([
+            'direction'=>['required','in:gross,net'],
+            'reference'=>['required','date_format:Y-m-d'],
+            'amount'=>$money,'allowances'=>$money,'bonus'=>$money,'overtime'=>$money,
+            'other_earnings'=>$money,'other_deductions'=>$money,
+            'contribute'=>['required','boolean'],'dependents'=>['required','integer','min:0','max:100'],
+            'department'=>['nullable','string','max:80'],
+        ]);
+        $rules=RhSettingsController::rulesFor($data['reference'],'','','');
+        $input=$data;
+        $input['department']=$data['department']??'';
+        $input+=['regime'=>'mensal','unjustified_absences'=>0];
+        $input['rate']=$data['amount'];
+        $result=$data['direction']==='gross'
+            ? RhPayrollCalculation::run($input,$rules)
+            : RhPayrollCalculation::grossForNet($input,$rules);
+        return response()->json($result)->header('Cache-Control','no-store, private');
+    }
+
     public function preview(Request $r)
     {
         $this->gate($r);

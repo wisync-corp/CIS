@@ -40,6 +40,7 @@ Route::middleware('auth:sanctum')->group(function(){
     });
     Route::get('cis/rh/relatorios',[\App\Http\Controllers\Api\RhReportsController::class,'index'])->middleware('throttle:60,1');
     Route::prefix('cis/rh/folha')->controller(\App\Http\Controllers\Api\RhPayrollController::class)->group(function () {
+        Route::post('simulador','simulate')->middleware('throttle:30,1');
         Route::get('/','index')->middleware('throttle:60,1');
         Route::post('previa','preview')->middleware('throttle:30,1');
         Route::get('mes/candidatos','candidates')->middleware('throttle:60,1');

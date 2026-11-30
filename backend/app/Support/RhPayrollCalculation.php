@@ -33,7 +33,7 @@ final class RhPayrollCalculation
         $v=fn ($key,$fallback=null)=>self::value($params,$key,$fallback);
         $days=(float)$v('BASE_DIAS_MES');
         $hours=(float)$v('BASE_HORAS_DIA');
-        $worked=(float)$input['days_worked'];
+        $worked=(float)($input['days_worked']??$days);
         $rate=(float)$input['rate'];
         $bruto=round(match ($input['regime']) {
             'mensal'=>$worked<$days?round($rate/$days/$hours,2)*$hours*$worked:$rate,
@@ -68,5 +68,39 @@ final class RhPayrollCalculation
             'irps'=>$irps,'net'=>$base-$employeeInss-$irps-(float)$input['other_deductions']];
         return ['amounts'=>array_map(fn ($n)=>number_format($n,2,'.',''),$money),
             'rules'=>['parameters'=>$applied,'tax_table'=>$rules['tabelaIRPS'],'scale'=>$scale,'reference'=>$rules['dataReferencia']]];
+    }
+    public static function grossForNet(array $input,array $rules): array
+    {
+        $cents=fn ($value)=>(int)round((float)$value*100);
+        $target=$cents($input['rate']);
+        $input['rate']=0;
+        $first=self::run($input,$rules);
+        if ($cents($first['amounts']['net']) >= $target) return $first;
+
+        $extras=$cents($first['amounts']['earnings']);
+        $limit=999999999900;
+        $scales=$first['rules']['scale']===null
+            ? [['Limite_Inferior'=>0,'Limite_Superior'=>null]]
+            : $rules['escaloes'];
+        $attempts=0;
+        foreach ($scales as $scale) {
+            $gross=max(0,$cents($scale['Limite_Inferior'])-$extras);
+            $upper=$scale['Limite_Superior']===null
+                ? $limit : min($limit,$cents($scale['Limite_Superior'])-$extras);
+            while ($gross<=$upper) {
+                if (++$attempts>10000) {
+                    throw ValidationException::withMessages(['amount'=>'A configuração dos descontos não permitiu determinar o bruto. Reveja os parâmetros de INSS e IRPS.']);
+                }
+                $input['rate']=$gross/100;
+                $result=self::run($input,$rules);
+                $shortfall=$target-$cents($result['amounts']['net']);
+                if ($shortfall<=0) return $result;
+
+                // Dentro do escalão, o desconto nunca diminui. Um aumento inferior à diferença
+                // até ao líquido pretendido também nunca chega ao objectivo.
+                $gross+=$shortfall;
+            }
+        }
+        throw ValidationException::withMessages(['amount'=>'O líquido pretendido não pode ser atingido dentro do limite de salário bruto.']);
     }
 }
