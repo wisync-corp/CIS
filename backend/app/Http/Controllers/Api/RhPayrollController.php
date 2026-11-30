@@ -125,16 +125,62 @@ final class RhPayrollController extends Controller
         $data=$r->validate([
             'direction'=>['required','in:gross,net'],
             'reference'=>['required','date_format:Y-m-d'],
-            'amount'=>$money,'allowances'=>$money,'bonus'=>$money,'overtime'=>$money,
+            'amount'=>['nullable','numeric','min:0','max:9999999999','decimal:0,2'],'allowances'=>$money,'bonus'=>$money,'overtime'=>$money,
             'other_earnings'=>$money,'other_deductions'=>$money,
             'contribute'=>['required','boolean'],'dependents'=>['required','integer','min:0','max:100'],
+            'regime'=>['sometimes','in:mensal,hora,diario'],
+            'branch_id'=>['required_with:employee_code','nullable','integer','min:1'],
+            'category'=>['nullable','string','max:80'],
+            'employee_code'=>['nullable','string','max:32'],
+            'days_worked'=>['nullable','numeric','min:0','max:31','decimal:0,2'],
+            'hours_worked'=>['nullable','numeric','min:0','max:744','decimal:0,2'],
+            'unjustified_absences'=>['nullable','numeric','min:0','max:31','decimal:0,2'],
             'department'=>['nullable','string','max:80'],
         ]);
-        $rules=RhSettingsController::rulesFor($data['reference'],'','','');
+        $company='';
+        $category=$data['category']??'';
+        $code=$data['employee_code']??'';
+        if (isset($data['branch_id'])) {
+            $branch=DB::table('cis_branches')->where('id',$data['branch_id'])->where('activo',true)->first();
+            abort_unless($branch,422,'Seleccione um balcão activo.');
+            $company=$branch->codigo;
+            if ($code!=='') {
+                $employee=DB::table('cis_rh_employees')->where('branch_id',$branch->id)->where('code',$code)->first();
+                abort_unless($employee,422,'O código de colaborador indicado não pertence ao balcão.');
+                $company=$employee->company;
+                $category=$employee->category;
+            }
+        }
+        $rules=RhSettingsController::rulesFor($data['reference'],$company,$category,$code);
         $input=$data;
         $input['department']=$data['department']??'';
-        $input+=['regime'=>'mensal','unjustified_absences'=>0];
-        $input['rate']=$data['amount'];
+        $input['regime']=$data['direction']==='net'?'mensal':($data['regime']??'mensal');
+        if ($data['direction']==='net') unset($input['days_worked']);
+        $input['unjustified_absences']=$data['direction']==='net'?0:($data['unjustified_absences']??0);
+        $input['rate']=$data['amount']??null;
+        $parameters=collect($rules['parametros']);
+        $ranks=['global'=>0,'empresa'=>1,'categoria'=>2,'colaborador'=>3];
+        $configured=fn ($key)=>$parameters->where('Codigo_Parametro',$key)
+            ->sortByDesc(fn ($p)=>$ranks[$p['Nivel_Aplicacao']])->first()['Valor']??null;
+        if ($input['regime']==='hora') {
+            abort_unless(isset($data['hours_worked']),422,'Indique as horas trabalhadas.');
+            $input['rate']??=$configured('VALOR_HORA');
+        }
+        if ($input['regime']==='diario') {
+            abort_unless(isset($data['days_worked']),422,'Indique os dias trabalhados.');
+        }
+        if ($data['direction']==='gross'&&$input['regime']==='mensal'&&!isset($input['days_worked'])) {
+            $mode=$configured('DIAS_TRABALHADOS_MODO');
+            abort_if($mode==='confirmar',422,'As Definições de RH exigem a indicação dos dias trabalhados.');
+            if ($mode==='dias_uteis') {
+                $date=CarbonImmutable::parse($data['reference']);
+                $month=$date->day>20?$date->addMonthNoOverflow():$date;
+                [,$start,$end]=self::periodDates($month->format('Y-m'));
+                $cache=[];
+                [$input['days_worked']]=$this->businessDays($start,$end,$company,$cache);
+            }
+        }
+        abort_if($input['rate']===null,422,'Indique o montante para o cálculo ou configure o valor por hora nas Definições de RH.');
         $result=$data['direction']==='gross'
             ? RhPayrollCalculation::run($input,$rules)
             : RhPayrollCalculation::grossForNet($input,$rules);
