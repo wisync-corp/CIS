@@ -93,15 +93,33 @@ final class RhRecordsController extends Controller
         if ($search!=='') {
             $query->where(fn ($q)=>$q->where('name','like','%'.$search.'%')->orWhere('code','like','%'.$search.'%'));
         }
-        $employees=$query->orderBy('name')->orderBy('id')->paginate(25,['id','name','code','company','category','admission','status']);
+        $withProfile=Schema::hasColumn('cis_rh_employees','profile_encrypted');
+        $employees=$query->orderBy('name')->orderBy('id')->paginate(25,['id','name','code','company','category','admission','status',...($withProfile?['profile_encrypted']:[])]);
+        $branches=collect();$departments=collect();
         if (Schema::hasColumn('cis_rh_employees','branch_id')) {
+            $ids=$employees->pluck('id');
             $branches=DB::table('cis_rh_employees as e')->join('cis_branches as b','b.id','=','e.branch_id')
-                ->whereIn('e.id',$employees->pluck('id'))->pluck('b.nome','e.id');
-            $employees->through(function ($employee) use ($branches) {
-                $employee->branch_name=$branches[$employee->id]??null;
-                return $employee;
-            });
+                ->whereIn('e.id',$ids)->pluck('b.nome','e.id');
+            $departments=DB::table('cis_rh_employees as e')->join('cis_rh_departments as d','d.id','=','e.department_id')
+                ->whereIn('e.id',$ids)->pluck('d.name','e.id');
         }
+        // Resumo da ficha para a lista (sem dados sensíveis): departamento, profissão, contacto e preenchimento.
+        $employees->through(function ($employee) use ($withProfile,$branches,$departments) {
+            $employee->branch_name=$branches[$employee->id]??null;
+            $profile=[];
+            if ($withProfile && $employee->profile_encrypted) {
+                try { $profile=json_decode(Crypt::decryptString($employee->profile_encrypted),true,512,JSON_THROW_ON_ERROR)?:[]; } catch (\Throwable) { $profile=[]; }
+            }
+            unset($employee->profile_encrypted);
+            $keys=['short_name','sex','birth','civil','nationality','birthplace','dependents','document_type','document_number','issued','expiry','issue_place','nuit','inss',
+                'phone','email','locality','district','postal','bank','bank_code','account','company_account','establishment','profession','contract_type',
+                'professional_status','retirement','departure','departure_reason','pay_regime','base_salary','contribute'];
+            $filled=count(array_filter($keys,fn ($k)=>isset($profile[$k]) && trim((string)$profile[$k])!==''));
+            $employee->resumo=['departamento'=>$departments[$employee->id]??($profile['department']??null),'profissao'=>$profile['profession']??null,
+                'telefone'=>$profile['phone']??null,'documento_validade'=>$profile['expiry']??null,
+                'preenchidos'=>$filled,'campos'=>count($keys)];
+            return $employee;
+        });
         if (Permissions::can($r->user(),'utilizadores') && Schema::hasTable('cis_rh_user_links')) {
             $links=DB::table('cis_rh_user_links as l')->join('users as u','u.id','=','l.user_id')
                 ->whereIn('l.employee_id',$employees->pluck('id'))
@@ -142,6 +160,7 @@ final class RhRecordsController extends Controller
         }
         return response()->json(['employees'=>$employees,'records'=>$records,'totals'=>[
             'colaboradores'=>DB::table('cis_rh_employees')->count(),
+            'colaboradores_activos'=>DB::table('cis_rh_employees')->where('status','activo')->count(),
             ...DB::table('cis_rh_records')->selectRaw('kind, COUNT(*) AS total')->groupBy('kind')->pluck('total','kind')->all(),
         ]])->header('Cache-Control','no-store, private');
     }

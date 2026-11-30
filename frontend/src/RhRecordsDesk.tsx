@@ -1,7 +1,7 @@
 import RhEmployeeProfile from './RhEmployeeProfile';
 import {useCan} from './perms';
 import {useEffect,useState,type FormEvent,type ReactNode} from 'react';
-import {Plus} from 'lucide-react';
+import {Plus,Users,UserCheck,UserX,Link2,ClipboardList} from 'lucide-react';
 import RhOverview from './rh/RhOverview';
 import {Badge,Chips,Empty,Pager,Person,SearchBar,daysBetween,date,money} from './rh/ui';
 
@@ -13,10 +13,11 @@ export const rhSections=[
 export type RhSection=typeof rhSections[number][0];
 const titles=Object.fromEntries(rhSections);
 type Account={id:number;name:string;email:string;active?:boolean|number};
-type Employee={branch_name?:string|null;user?:Account|null;id:number;name:string;company:string;code:string;admission:string;category:string;status:string};
+type Employee={branch_name?:string|null;user?:Account|null;id:number;name:string;company:string;code:string;admission:string;category:string;status:string;
+ resumo?:{departamento:string|null;profissao:string|null;telefone:string|null;documento_validade:string|null;preenchidos:number;campos:number}};
 type Row={payment_totals?:{planned:number;paid:number;balance:number};review_status?:'pendente'|'aprovado'|'rejeitado'|null;revision?:number;decision_note?:string|null;id:number;reference_date:string;parent_id:number|null;name:string;company:string;code:string;details:Record<string,string|null>};
 type Page<T>={data:T[];current_page:number;last_page:number};
-type Response={employees:Page<Employee>;records:Page<Row>|null;totals:Partial<Record<RhSection,number>>};
+type Response={employees:Page<Employee>&{total?:number};records:Page<Row>|null;totals:Partial<Record<RhSection|'colaboradores_activos',number>>};
 const names:Record<string,string>={salary_base:'Vencimento base (MT)',years:'Anos completos',paid_on:'Pago em',payment_reference:'Comprovativo',end:'Data final',regime:'Regime',rate:'Valor unitário (MT)',amount:'Montante (MT)',text:'Descrição'};
 const mt=(value:string)=>Number(value).toLocaleString('pt-MZ',{minimumFractionDigits:2,maximumFractionDigits:2})+' MT';
 const details=(row:Row)=>Object.entries(row.details).filter(([key,v])=>key!=='plan_signature'&&v!=null&&v!=='').map(([key,value])=>names[key]+': '+(['rate','amount','salary_base'].includes(key)?mt(value!):value)).join(' · ');
@@ -219,11 +220,18 @@ export default function RhRecordsDesk({token,section,onNavigate,onOpen}:{token:s
   {reviewOf(x)==='pendente'&&can('utilizadores')&&<><button type="button" className="cis-edit-action" disabled={!!review||editing} onClick={()=>setReview({row:x,mode:'aprovar'})}>Aprovar</button>
    <button type="button" className="cis-edit-action" disabled={!!review||editing} onClick={()=>setReview({row:x,mode:'rejeitar'})}>Rejeitar</button></>}</div>;
  type Col={h:string;v:(x:Row&Employee)=>ReactNode;num?:boolean;wrap?:boolean};
+ const todayIso=new Intl.DateTimeFormat('sv-SE',{timeZone:'Africa/Maputo'}).format(new Date());
+ const tenure=(v:string)=>{const a=new Date(v+'T00:00:00'),b=new Date(todayIso+'T00:00:00');if(isNaN(+a))return '';let m=(b.getFullYear()-a.getFullYear())*12+b.getMonth()-a.getMonth();if(b.getDate()<a.getDate())m--;
+  if(m<0)return 'Admissão futura';if(m<12)return m+(m===1?' mês':' meses')+' de casa';const y=Math.floor(m/12);return y+(y===1?' ano':' anos')+' de casa';};
  const cols:Col[]=worker?[
-  {h:'Categoria',v:x=>x.category||'—'},{h:'Admissão',v:x=>date(x.admission)},{h:'Estado',v:x=><Badge state={x.status}/>},
-  {h:'',v:x=><div className="rh-row-actions"><button type="button" className="cis-edit-action" disabled={busyRow||!!employeeProfile} onClick={()=>setEmployeeProfile({id:x.id})}>Abrir ficha</button></div>},
-  ...(can('utilizadores')?[{h:'Conta do CIS',v:(x:Employee)=><div className="rh-row-actions" style={{justifyContent:'flex-start'}}><span className={x.user?'':'muted'}>{x.user?.name??'Sem conta associada'}</span>
-   <button type="button" className="cis-edit-action" disabled={editing||!!linking||!!employeeProfile} onClick={()=>setLinking(x)}>{x.user?'Alterar':'Associar'}</button></div>}]:[])]
+  {h:'Função',v:x=><div className="rh-cell2"><span>{x.category||x.resumo?.profissao||'—'}</span><small>{[x.resumo?.departamento,x.category&&x.resumo?.profissao].filter(Boolean).join(' · ')||'Departamento por indicar'}</small></div>,wrap:true},
+  {h:'Admissão',v:x=><div className="rh-cell2"><span>{date(x.admission)}</span><small>{tenure(x.admission)}</small></div>},
+  {h:'Ficha',v:x=>{const r=x.resumo;if(!r)return '—';const p=r.campos?Math.round(r.preenchidos*100/r.campos):0;
+   return <div className="rh-mini" title={r.preenchidos+' de '+r.campos+' campos'}><div className="rh-progress"><i className={p===100?'p-ok':p<40?'p-warn':'p-info'} style={{width:p+'%'}}/></div><small>{p}%</small></div>;}},
+  {h:'Estado',v:x=><Badge state={x.status}/>},
+  ...(can('utilizadores')?[{h:'Conta do CIS',v:(x:Employee)=><div className="rh-cell2"><span className={x.user?'':'muted'}>{x.user?.name??'Sem conta'}</span>
+   <button type="button" className="rh-link" disabled={editing||!!linking||!!employeeProfile} onClick={()=>setLinking(x)}>{x.user?'Alterar':'Associar conta'}</button></div>}]:[]),
+]
  :section==='contratos'?[
   {h:'Início',v:x=>date(x.reference_date)},{h:'Fim',v:x=>x.details.end?date(x.details.end):<span className="muted">Sem termo</span>},
   {h:'Regime',v:x=>({mensal:'Mensal',diario:'Diário',hora:'Hora'} as Record<string,string>)[x.details.regime??'']??x.details.regime??'—'},
@@ -273,17 +281,26 @@ export default function RhRecordsDesk({token,section,onNavigate,onOpen}:{token:s
    <div className="cis-prop-actions"><button type="submit" className="primary" disabled={busy||(!worker&&!chosen)}>{section==='indemnizacoes'?(plan?'Guardar plano':'Calcular prévia'):'Guardar'}</button><button type="button" disabled={busy} onClick={()=>setEditing(false)}>Cancelar</button></div>
   </form>}
   {data&&!employeeProfile&&<>
+   {worker&&<div className="rh-summary">
+    {([[Users,'Colaboradores',data.totals.colaboradores??list.length,'no cadastro'],
+      [UserCheck,'Activos',data.totals.colaboradores_activos??count('activo'),'em funções'],
+      [UserX,'Inactivos',(data.totals.colaboradores??0)-(data.totals.colaboradores_activos??0),'saídas e suspensos'],
+      [ClipboardList,'Incompletas',employees.filter(e=>e.resumo&&e.resumo.preenchidos<e.resumo.campos).length,'fichas nesta página'],
+      ...(can('utilizadores')?[[Link2,'Sem conta CIS',employees.filter(e=>!e.user&&e.status==='activo').length,'activos, nesta página']]:[])] as [typeof Users,string,number,string][])
+     .map(([Icon,label,n,hint])=><div key={label} className="rh-summary-item"><Icon size={18} aria-hidden="true"/><div><b>{n}</b><span>{label}</span><small>{hint}</small></div></div>)}
+   </div>}
    <div className="rh-toolbar">
     <SearchBar value={query} onChange={setQuery} onSubmit={()=>{setPage(1);setSearch(query.trim());}} placeholder="Pesquisar por nome ou código do colaborador"/>
     <div className="rh-toolbar-end">{chips.length>0&&<Chips label="Filtrar por estado" items={chips} value={filter} onChange={setFilter}/>}
      <button className="rh-primary" type="button" disabled={!data||busyRow||!!employeeProfile} onClick={()=>{if(worker){setEmployeeProfile({id:null});setError('');setStatus('');return;}setForm(blank);setPlan(null);setCandidate('');setChosen(null);setError('');setStatus('');setEditing(true);}}><Plus size={16}/> {NEW_LABEL[section]}</button></div>
    </div>
+   {worker&&!!pages?.data.length&&<p className="rh-note" style={{margin:'0 0 8px'}}>Clique no nome do colaborador para abrir a ficha completa.</p>}
    {(pages?.last_page??0)>1&&filter!=='todos'&&<p className="rh-note">O filtro aplica-se à página apresentada.</p>}
    {!pages?.data.length?<Empty title={search?'Nenhum resultado para «'+search+'».':'Ainda não há registos.'} text={search?'Verifique o nome ou o código.':'Use «'+NEW_LABEL[section]+'» para criar o primeiro.'}/>
    :!shown.length?<Empty title="Nenhum registo com este estado nesta página."/>
    :<div className="cis-table-scroll rh-scroll"><table className="rh-table rh-cards">
-    <thead><tr><th>Colaborador</th>{cols.map(c=><th key={c.h} className={c.num?'num':undefined}>{c.h}</th>)}</tr></thead>
-    <tbody>{shown.map(x=><tr key={x.id}><td><Person name={x.name} code={x.code} company={worker?((x as Employee).branch_name??'Balcão por atribuir'):x.company}/></td>{cols.map(c=><td key={c.h} data-label={c.h} className={c.num?'num':c.wrap?'wrap':'nowrap'}>{c.v(x as never)}</td>)}</tr>)}</tbody>
+    <thead><tr><th>Colaborador</th>{cols.map(c=><th key={c.h} className={c.num?'num':c.h==='Acções'?'rh-th-actions':undefined}>{c.h==='Acções'?<span className="cis-sr-only">Acções</span>:c.h}</th>)}</tr></thead>
+    <tbody>{shown.map(x=><tr key={x.id}><td>{worker?<div className="rh-person-row"><span className={'rh-avatar-sm'+((x as Employee).status==='inactivo'?' off':'')} aria-hidden="true">{x.name.trim().split(/\s+/).filter((_,i,a)=>i===0||i===a.length-1).map(w=>w[0]).join('').toUpperCase()}</span><button type="button" className="rh-name-btn" title="Abrir ficha" disabled={busyRow||!!employeeProfile} onClick={()=>setEmployeeProfile({id:x.id})}><Person name={x.name} code={x.code} company={(x as Employee).branch_name??'Balcão por atribuir'} extra={(x as Employee).resumo?.telefone?<><br/>{(x as Employee).resumo!.telefone}</>:null}/></button></div>:<Person name={x.name} code={x.code} company={x.company}/>}</td>{cols.map(c=><td key={c.h} data-label={c.h} className={c.num?'num':c.wrap?'wrap':'nowrap'}>{c.v(x as never)}</td>)}</tr>)}</tbody>
    </table></div>}
    <Pager page={page} last={pages?.last_page??1} onPage={setPage}/>
   </>}
