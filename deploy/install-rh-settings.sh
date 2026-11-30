@@ -21,3 +21,5 @@ sudo docker compose --env-file deploy/.env -f deploy/mysql-only.yaml -f deploy/c
   exec -T api-preview php artisan migrate --path="database/migrations/2026_11_27_060009_create_rh_integrations.php" --force
 sudo docker compose --env-file deploy/.env -f deploy/mysql-only.yaml -f deploy/compose.preview.yaml \
   exec -T api-preview php artisan migrate --path="database/migrations/2026_11_27_060010_add_rh_employee_profile.php" --force
+sudo docker compose --env-file deploy/.env -f deploy/mysql-only.yaml -f deploy/compose.preview.yaml \
+  exec -T api-preview php artisan migrate --path="database/migrations/2026_11_30_180001_add_rh_branch_registration.php" --force

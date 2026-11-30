@@ -1,34 +1,39 @@
 import {useEffect,useMemo,useState,type FormEvent} from 'react';
 import {ArrowLeft,Save} from 'lucide-react';
+import {useRhRegistration} from './rh/registration';
 import {Badge,date,money} from './rh/ui';
 const API=import.meta.env.VITE_API_URL||'/api';
 type Field=[string,string,string?,(number|string[])?];
 // Seis separadores da ficha (iguais ao cadastro de RH). Os campos base (nome, código, empresa, admissão, estado)
 // ficam em «Dados pessoais» e «Dados profissionais».
-const tabs:[string,Field[]][]=[["Dados pessoais",[["short_name","Nome abreviado","text",60],["sex","Sexo","select",["Masculino","Feminino"]],["birth","Data de nascimento","date"],["civil","Estado civil"],["nationality","Nacionalidade"],["birthplace","Naturalidade","text",80],["dependents","Dependentes","integer"]]],["Documentos",[["document_type","Tipo de documento"],["document_number","N.º do documento","text",30],["issued","Data de emissão","date"],["expiry","Validade","date"],["issue_place","Local de emissão","text",80],["nuit","NUIT","nuit"],["inss","N.º de beneficiário INSS","text",30]]],["Contactos",[["phone","Telemóvel","phone"],["email","E-mail","email"],["locality","Localidade / residência","text",120],["district","Distrito"],["postal","Código postal","text",20]]],["Dados bancários",[["bank","Banco"],["bank_code","Código do banco","text",20],["account","NIB / conta","text",40],["company_account","Conta da empresa","text",40],["establishment","Código do estabelecimento","text",20]]],["Dados profissionais",[["department","Departamento"],["profession","Profissão"],["contract_type","Tipo de contrato"],["professional_status","Situação profissional"],["retirement","Estado de reforma"],["departure","Data de saída","date"],["departure_reason","Motivo de saída","text",120],["pay_regime","Regime de pagamento","select",["Mensal","Hora","Diário"]],["base_salary","Vencimento base (MT/mês)","money"],["contribute","Ainda a canalizar?","select",["Sim","Não"]]]],["Contrato e adendas",[]]];
+const tabs:[string,Field[]][]=[["Dados pessoais",[["short_name","Nome abreviado","text",60],["sex","Sexo","select",["Masculino","Feminino"]],["birth","Data de nascimento","date"],["civil","Estado civil"],["nationality","Nacionalidade"],["birthplace","Naturalidade","text",80],["dependents","Dependentes","integer"]]],["Documentos",[["document_type","Tipo de documento"],["document_number","N.º do documento","text",30],["issued","Data de emissão","date"],["expiry","Validade","date"],["issue_place","Local de emissão","text",80],["nuit","NUIT","nuit"],["inss","N.º de beneficiário INSS","text",30]]],["Contactos",[["phone","Telemóvel","phone"],["email","E-mail","email"],["locality","Localidade / residência","text",120],["district","Distrito"],["postal","Código postal","text",20]]],["Dados bancários",[["bank","Banco"],["bank_code","Código do banco","text",20],["account","NIB / conta","text",40],["company_account","Conta da empresa","text",40],["establishment","Código do estabelecimento","text",20]]],["Dados profissionais",[["profession","Profissão"],["contract_type","Tipo de contrato"],["professional_status","Situação profissional"],["retirement","Estado de reforma"],["departure","Data de saída","date"],["departure_reason","Motivo de saída","text",120],["pay_regime","Regime de pagamento","select",["Mensal","Hora","Diário"]],["base_salary","Vencimento base (MT/mês)","money"],["contribute","Ainda a canalizar?","select",["Sim","Não"]]]],["Contrato e adendas",[]]];
 const HINTS:Record<string,string>={nuit:'9 dígitos',phone:'Só dígitos; pode começar por +',expiry:'Validade do documento de identificação',account:'NIB ou número de conta para o pagamento do salário'};
-const blank={name:'',company:'',code:'',category:'',admission:'',status:'activo'};
+const blank={name:'',company:'',code:'',branch_id:'',department_id:'',category:'',admission:'',status:'activo'};
 type Base=typeof blank;
-type Profile={employee:Base&{profile_revision:number};profile:Record<string,string|number|null>;contracts:{id:number;kind:string;parent_id:number|null;reference_date:string;review_status:string;details:{rate?:string}}[]};
+type Profile={employee:Base&{profile_revision:number;branch_name:string|null};profile:Record<string,string|number|null>;contracts:{id:number;kind:string;parent_id:number|null;reference_date:string;review_status:string;details:{rate?:string}}[]};
 const filled=(v:unknown)=>v!=null&&String(v).trim()!=='';
 export default function RhEmployeeProfile({token,id,onClose,onSaved}:{token:string;id:number|null;onClose:()=>void;onSaved:()=>void}){
  const [tab,setTab]=useState(0),[base,setBase]=useState(blank),[profile,setProfile]=useState<Profile['profile']>({});
  const [data,setData]=useState<Profile|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState('');
  const [errorTab,setErrorTab]=useState<number|null>(null),[dirty,setDirty]=useState(false),[leaving,setLeaving]=useState(false);
+ const {options,optionsError}=useRhRegistration(token);
+ const branches=options?.branches??[];
+ const departments=options?.departments.filter(d=>String(d.branch_id)===base.branch_id)??[];
+ const cannotCreate=id===null&&branches.length===0;
  const url=API+'/cis/rh/registos/colaboradores'+(id===null?'':'/'+id+'/ficha');
  useEffect(()=>{
   if(id===null)return;
   const ctrl=new AbortController();
   fetch(url,{signal:ctrl.signal,headers:{Authorization:'Bearer '+token,Accept:'application/json'}})
    .then(async r=>{const body=await r.json();if(!r.ok)throw new Error(body.message);return body as Profile;})
-   .then(d=>{if(!ctrl.signal.aborted){setData(d);setBase(Object.fromEntries(Object.keys(blank).map(k=>[k,d.employee[k as keyof Base]??''])) as Base);setProfile(d.profile);}})
+   .then(d=>{if(!ctrl.signal.aborted){setData(d);setBase(Object.fromEntries(Object.keys(blank).map(k=>[k,String(d.employee[k as keyof Base]??'')])) as Base);setProfile(d.profile);}})
    .catch(e=>{if(!ctrl.signal.aborted)setError(e.message);});
   return ()=>ctrl.abort();
  },[url,token,id]);
  // Preenchimento por separador (ajuda a ver o que falta na ficha).
  const progress=useMemo(()=>tabs.map(([,fields],i)=>{
   const keys=fields.filter(([k])=>!(k==='base_salary'&&['Hora','Diário'].includes(String(profile.pay_regime)))).map(([k])=>profile[k]);
-  const extra=i===0?[base.name]:i===4?[base.code,base.company,base.category,base.admission]:[];
+  const extra=i===0?[base.name]:i===4?[base.branch_id,base.category,base.admission]:[];
   const all=[...keys,...extra];return {done:all.filter(filled).length,total:all.length};
  }),[profile,base]);
  const setB=(k:keyof Base,v:string)=>{setBase(b=>({...b,[k]:v}));setDirty(true);};
@@ -46,15 +51,17 @@ export default function RhEmployeeProfile({token,id,onClose,onSaved}:{token:stri
   </label>;
  };
  async function save(e:FormEvent){
-  e.preventDefault();if(busy||(id!==null&&!data))return;
+  e.preventDefault();if(busy||!options||(id!==null&&!data))return;
   if(!base.name.trim()){setError('Preencha o nome completo.');setTab(0);setErrorTab(0);return;}
-  if(!base.company.trim()||!base.code.trim()||!base.admission){setError('Preencha empresa, código e data de admissão.');setTab(4);setErrorTab(4);return;}
+  if(cannotCreate||!base.admission||(id===null&&!base.branch_id)){setError('Seleccione o balcão e indique a data de admissão.');setTab(4);setErrorTab(4);return;}
   setBusy(true);setError('');setErrorTab(null);
   const common={name:base.name,category:base.category||null,admission:base.admission,status:base.status,
-   profile:Object.fromEntries(Object.entries(profile).map(([k,v])=>[k,v===''?null:v]))};
+   ...(base.branch_id&&String(data?.employee.branch_id??'')!==base.branch_id?{branch_id:Number(base.branch_id)}:{}),
+   ...(id===null||String(data?.employee.department_id??'')!==base.department_id?{department_id:base.department_id?Number(base.department_id):null}:{}),
+   profile:Object.fromEntries(Object.entries(profile).filter(([k])=>k!=='department').map(([k,v])=>[k,v===''?null:v]))};
   try{
    const r=await fetch(url,{method:id===null?'POST':'PUT',headers:{Authorization:'Bearer '+token,Accept:'application/json','Content-Type':'application/json'},
-    body:JSON.stringify(id===null?{...base,...common}:{...common,revision:data?.employee.profile_revision})});
+    body:JSON.stringify(id===null?common:{...common,revision:data?.employee.profile_revision})});
    const d=await r.json();if(!r.ok){
     const field=Object.keys(d.errors??{})[0]?.replace('profile.','');
     const index=tabs.findIndex(([,items])=>items.some(([k])=>k===field));
@@ -73,10 +80,12 @@ export default function RhEmployeeProfile({token,id,onClose,onSaved}:{token:stri
    <div className="rh-ficha-id">
     <h4>{id===null?'Novo colaborador':base.name||'—'}</h4>
     <p>{id===null?'Preencha os dados base e guarde; os restantes separadores podem ser completados depois.'
-     :[base.code,base.company,base.category].filter(Boolean).join(' · ')+(base.admission?' · admitido em '+date(base.admission):'')}</p>
+     :[base.code,branches.find(b=>String(b.id)===base.branch_id)?.nome??data?.employee.branch_name,base.category].filter(Boolean).join(' · ')+(base.admission?' · admitido em '+date(base.admission):'')}</p>
    </div>
    {id!==null&&data&&<Badge state={base.status}/>}
   </header>
+  {optionsError&&<p role="alert" className="cis-table-error">{optionsError}</p>}
+  {cannotCreate&&options&&<p role="alert" className="cis-table-error">Não é possível adicionar colaboradores. Cadastre primeiro um balcão activo em Definições › Agências.</p>}
   {error&&<p role="alert" className="cis-table-error">{error}</p>}
   {leaving&&<ul className="rh-alerts" role="alert"><li className="warn"><div><strong>Há alterações por guardar.</strong><small>Se sair agora, perde-as.</small></div>
    <button type="button" className="cis-edit-action" onClick={onClose}>Sair sem guardar</button><button type="button" className="cis-edit-action" onClick={()=>setLeaving(false)}>Continuar a editar</button></li></ul>}
@@ -93,7 +102,15 @@ export default function RhEmployeeProfile({token,id,onClose,onSaved}:{token:stri
    <fieldset disabled={busy} id="rh-ficha-panel" role="tabpanel" aria-labelledby={'rh-ficha-tab-'+tab} className="rh-ficha-panel">
     {tab<5&&<div className="rh-fields">
      {tab===0&&baseInput('name','Nome completo','text',false,true)}
-     {tab===4&&<>{baseInput('code','Código','text',id!==null,true)}{baseInput('company','Empresa','text',id!==null,true)}{baseInput('category','Categoria')}
+     {tab===4&&<><label className="cis-profile-field"><span>Código</span><input readOnly value={base.code} placeholder="Atribuído ao guardar"/></label>
+      <label className="cis-profile-field"><span>Balcão</span><select required value={base.branch_id} disabled={!branches.length} onChange={e=>{setB('branch_id',e.target.value);setB('department_id','');}}>
+       <option value="" disabled>Seleccione um balcão</option>
+       {base.branch_id&&!branches.some(b=>String(b.id)===base.branch_id)&&<option value={base.branch_id}>{data?.employee.branch_name} (inactivo)</option>}
+       {branches.map(b=><option key={b.id} value={b.id}>{b.nome}</option>)}
+      </select>{id!==null&&!base.branch_id&&<small className="rh-note">Registo anterior: {base.company}. Seleccione o balcão correspondente.</small>}</label>
+      <label className="cis-profile-field"><span>Departamento</span><select value={base.department_id} disabled={!base.branch_id} onChange={e=>setB('department_id',e.target.value)}>
+       <option value="">Sem departamento</option>{departments.map(d=><option key={d.id} value={d.id}>{d.name}</option>)}
+      </select></label>{baseInput('category','Categoria')}
       {baseInput('admission','Data de admissão','date',false,true)}
       <label className="cis-profile-field"><span>Estado</span><select value={base.status} onChange={e=>setB('status',e.target.value)}>
        <option value="activo">Activo</option><option value="inactivo">Inactivo</option></select></label></>}
@@ -108,7 +125,7 @@ export default function RhEmployeeProfile({token,id,onClose,onSaved}:{token:stri
   <div className="rh-ficha-actions">
    <span className="rh-note">{dirty?'Alterações por guardar.':id!==null&&data?'Sem alterações.':''}</span>
    <button type="button" className="cis-edit-action" onClick={back} disabled={busy}>Voltar</button>
-   <button type="submit" className="rh-primary" disabled={busy||(id!==null&&!data)||(id!==null&&!dirty)}><Save size={15}/> Guardar ficha</button>
+   <button type="submit" className="rh-primary" disabled={busy||!options||cannotCreate||(id!==null&&!data)||(id!==null&&!dirty)}><Save size={15}/> Guardar ficha</button>
   </div>
  </form>;
 }

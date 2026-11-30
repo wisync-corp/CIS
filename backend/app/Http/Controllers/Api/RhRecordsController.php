@@ -21,6 +21,66 @@ final class RhRecordsController extends Controller
         abort_unless(Schema::hasTable('cis_rh_record_audit'),503,'Instale as tabelas de Recursos Humanos na VPS.');
     }
 
+    public function registrationOptions(Request $r)
+    {
+        $this->gate($r);
+        $this->registrationAvailable();
+        return response()->json([
+            'branches'=>DB::table('cis_branches')->where('activo',true)->orderBy('nome')->get(['id','nome']),
+            'departments'=>DB::table('cis_rh_departments')->orderBy('name')->get(['id','branch_id','name']),
+        ])->header('Cache-Control','no-store, private');
+    }
+
+    public function createDepartment(Request $r)
+    {
+        $this->gate($r);
+        $this->registrationAvailable();
+        $data=$r->validate(['branch_id'=>['required','integer'],'name'=>['required','string','max:120']]);
+        try {
+            $id=DB::transaction(function () use ($data,$r) {
+                $this->registrationBranch((int)$data['branch_id']);
+                return DB::table('cis_rh_departments')->insertGetId($data+[
+                    'created_by'=>$r->user()->id,'created_at'=>now(),'updated_at'=>now(),
+                ]);
+            },3);
+        } catch (\Illuminate\Database\UniqueConstraintViolationException) {
+            abort(422,'Já existe um departamento com esse nome neste balcão.');
+        }
+        return response()->json(['id'=>$id],201);
+    }
+
+    private function registrationAvailable(): void
+    {
+        abort_unless(Schema::hasColumn('cis_rh_employees','branch_id'),503,
+            'Instale a actualização de balcões e departamentos de RH na VPS.');
+    }
+
+    private function registrationBranch(int $id): object
+    {
+        $branch=DB::table('cis_branches')->where('id',$id)->where('activo',true)->lockForUpdate()->first();
+        abort_unless($branch,422,'Seleccione um balcão activo previamente cadastrado no CIS.');
+        return $branch;
+    }
+
+    private function registrationDepartment(?int $id,int $branch): ?object
+    {
+        if ($id===null) return null;
+        $department=DB::table('cis_rh_departments')->where('id',$id)->where('branch_id',$branch)->first();
+        abort_unless($department,422,'O departamento seleccionado não pertence ao balcão.');
+        return $department;
+    }
+
+    private function nextEmployeeCode(): string
+    {
+        $sequence=DB::table('cis_rh_employee_sequence')->where('id',1);
+        $number=(int)$sequence->lockForUpdate()->value('next_number');
+        do {
+            $code=str_pad((string)$number++,3,'0',STR_PAD_LEFT);
+        } while (DB::table('cis_rh_employees')->where('code',$code)->exists());
+        $sequence->update(['next_number'=>$number]);
+        return $code;
+    }
+
     public function index(Request $r)
     {
         $this->gate($r);
@@ -34,6 +94,14 @@ final class RhRecordsController extends Controller
             $query->where(fn ($q)=>$q->where('name','like','%'.$search.'%')->orWhere('code','like','%'.$search.'%'));
         }
         $employees=$query->orderBy('name')->orderBy('id')->paginate(25,['id','name','code','company','category','admission','status']);
+        if (Schema::hasColumn('cis_rh_employees','branch_id')) {
+            $branches=DB::table('cis_rh_employees as e')->join('cis_branches as b','b.id','=','e.branch_id')
+                ->whereIn('e.id',$employees->pluck('id'))->pluck('b.nome','e.id');
+            $employees->through(function ($employee) use ($branches) {
+                $employee->branch_name=$branches[$employee->id]??null;
+                return $employee;
+            });
+        }
         if (Permissions::can($r->user(),'utilizadores') && Schema::hasTable('cis_rh_user_links')) {
             $links=DB::table('cis_rh_user_links as l')->join('users as u','u.id','=','l.user_id')
                 ->whereIn('l.employee_id',$employees->pluck('id'))
@@ -89,7 +157,9 @@ final class RhRecordsController extends Controller
     private function employeeData(Request $r,bool $editing=false): array
     {
         $d=$r->validate([
-            'company'=>[$editing?'prohibited':'required','string','max:80'],'code'=>[$editing?'prohibited':'required','string','max:32'],
+            'branch_id'=>[$editing?'sometimes':'required','integer','min:1'],
+            'department_id'=>['sometimes','nullable','integer','min:1'],
+            'company'=>['prohibited'],'code'=>['prohibited'],
             'name'=>['required','string','max:160'],'category'=>['nullable','string','max:80'],
             'admission'=>['required','date_format:Y-m-d'],'status'=>['required','in:activo,inactivo'],
             'profile'=>['sometimes','array:short_name,sex,birth,civil,nationality,birthplace,dependents,document_type,document_number,issued,expiry,issue_place,nuit,inss,phone,email,locality,district,postal,bank,bank_code,account,company_account,establishment,department,profession,contract_type,professional_status,retirement,departure,departure_reason,pay_regime,base_salary,contribute'],
@@ -129,6 +199,7 @@ final class RhRecordsController extends Controller
             'profile.contribute'=>['nullable','in:Sim,Não'],
             'revision'=>[$editing?'required':'prohibited','integer','min:1'],
         ]);
+        unset($d['company'],$d['code']);
         $d['category']=$d['category']??'';
         if (isset($d['profile']['pay_regime'])&&$d['profile']['pay_regime']!=='Mensal') $d['profile']['base_salary']=null;
         return $d;
@@ -142,21 +213,24 @@ final class RhRecordsController extends Controller
     public function employee(Request $r)
     {
         $this->gate($r);
+        $this->registrationAvailable();
         $d=$this->employeeData($r);
-        if (isset($d['profile'])) $this->profileAvailable();
-        $profile=$d['profile']??null;
-        unset($d['profile']);
-        try {
-            $id=DB::transaction(function () use ($d,$r,$profile) {
-                $row=$d+['created_at'=>now(),'updated_at'=>now()];
-                if ($profile!==null) $row['profile_encrypted']=Crypt::encryptString(json_encode($profile,JSON_THROW_ON_ERROR));
-                $id=DB::table('cis_rh_employees')->insertGetId($row);
-                $this->audit($r,$id,null,'colaborador_criado',$d+['campos_ficha'=>array_keys($profile??[])]);
-                return $id;
-            });
-        } catch (\Illuminate\Database\UniqueConstraintViolationException) {
-            abort(409,'O código de colaborador já existe nesta empresa.');
-        }
+        $this->profileAvailable();
+        $id=DB::transaction(function () use ($d,$r) {
+            $branch=$this->registrationBranch((int)$d['branch_id']);
+            $department=$this->registrationDepartment($d['department_id']??null,(int)$branch->id);
+            $profile=$d['profile']??[];
+            $profile['department']=$department?->name;
+            $row=array_diff_key($d,['profile'=>true])+[
+                'company'=>$branch->codigo,'code'=>$this->nextEmployeeCode(),
+                'created_at'=>now(),'updated_at'=>now(),
+            ];
+            $id=DB::table('cis_rh_employees')->insertGetId($row+[
+                'profile_encrypted'=>Crypt::encryptString(json_encode($profile,JSON_THROW_ON_ERROR)),
+            ]);
+            $this->audit($r,$id,null,'colaborador_criado',$row+['campos_ficha'=>array_keys($profile)]);
+            return $id;
+        },3);
         return response()->json(['id'=>$id],201);
     }
 
@@ -168,6 +242,7 @@ final class RhRecordsController extends Controller
         abort_unless($row,404,'Colaborador não encontrado.');
         $profile=$row->profile_encrypted?json_decode(Crypt::decryptString($row->profile_encrypted),true,512,JSON_THROW_ON_ERROR):[];
         unset($row->profile_encrypted);
+        $row->branch_name=isset($row->branch_id)?DB::table('cis_branches')->where('id',$row->branch_id)->value('nome'):null;
         $contracts=DB::table('cis_rh_records')->where('employee_id',$id)->whereIn('kind',['contratos','adendas'])
             ->orderByDesc('reference_date')->orderByDesc('id')->get(['id','kind','parent_id','reference_date','review_status','details'])
             ->map(function ($contract) {
@@ -181,6 +256,7 @@ final class RhRecordsController extends Controller
     {
         $this->gate($r);
         $this->profileAvailable();
+        $this->registrationAvailable();
         $d=$this->employeeData($r,true);
         DB::transaction(function () use ($r,$id,$d) {
             $row=DB::table('cis_rh_employees')->where('id',$id)->lockForUpdate()->first();
@@ -189,6 +265,18 @@ final class RhRecordsController extends Controller
             $old=$row->profile_encrypted?json_decode(Crypt::decryptString($row->profile_encrypted),true,512,JSON_THROW_ON_ERROR):[];
             $profile=array_replace($old,$d['profile']??[]);
             $base=array_diff_key($d,array_flip(['profile','revision']));
+            if (isset($base['branch_id']) && (int)$base['branch_id']!==(int)$row->branch_id) {
+                $this->registrationBranch((int)$base['branch_id']);
+                $base['department_id']=$base['department_id']??null;
+            }
+            if (array_key_exists('department_id',$base)) {
+                $department=$this->registrationDepartment($base['department_id'],(int)($base['branch_id']??$row->branch_id));
+                $profile['department']=$department?->name;
+            } elseif (array_key_exists('department',$old)) {
+                $profile['department']=$old['department'];
+            } else {
+                unset($profile['department']);
+            }
             $revision=(int)$row->profile_revision+1;
             DB::table('cis_rh_employees')->where('id',$id)->update($base+[
                 'profile_encrypted'=>Crypt::encryptString(json_encode($profile,JSON_THROW_ON_ERROR)),
