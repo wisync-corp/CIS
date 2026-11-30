@@ -1621,9 +1621,8 @@ echo "\nRegistos de RH em MySQL\n";
 $rhRecords=new \App\Http\Controllers\Api\RhRecordsController();
 $employee=['company'=>'Empresa fictícia','code'=>'RH-1','name'=>'Colaborador de ensaio','admission'=>'2026-01-01','status'=>'activo'];
 ok(data($rhRecords->index(req('/x',[],$user)))['totals']['colaboradores']===0,'RH começa vazio');
-$created=data($rhRecords->employee(req('/x',$employee,$user)))['id'];
-ok(status(fn()=>$rhRecords->employee(req('/x',$employee,$user)))===409,'RH recusa códigos duplicados na empresa');
-$other=data($rhRecords->employee(req('/x',['code'=>'RH-2']+$employee,$user)))['id'];
+$created=DB::table('cis_rh_employees')->insertGetId($employee+['created_at'=>now(),'updated_at'=>now()]);
+$other=DB::table('cis_rh_employees')->insertGetId(['code'=>'RH-2']+$employee+['created_at'=>now(),'updated_at'=>now()]);
 $baseRh=['employee_id'=>$created,'reference_date'=>'2026-02-01'];
 $contract=data($rhRecords->record(req('/x',['regime'=>'mensal','rate'=>'1000']+$baseRh,$user),'contratos'))['id'];
 ok(status(fn()=>$rhRecords->record(req('/x',['employee_id'=>$other,'parent_id'=>$contract,'rate'=>'1100','text'=>'Alteração']+$baseRh,$user),'adendas'))===422,'RH rejeita adenda de outro colaborador');
@@ -1794,7 +1793,7 @@ ok($emptyRh['employees']===0 && $emptyRh['current']['total']===0 && $emptyRh['in
 echo "\nIntegrações do cadastro RH\n";
 (require __DIR__.'/../database/migrations/2026_11_27_060009_create_rh_integrations.php')->up();
 $rhApi=new \App\Http\Controllers\Api\RhIntegrationController();
-$rhRecords->employee(req('/x',['company'=>'Outra empresa fictícia','code'=>'OUT-1']+$employee,$user));
+DB::table('cis_rh_employees')->insert(['company'=>'Outra empresa fictícia','code'=>'OUT-1']+$employee+['created_at'=>now(),'updated_at'=>now()]);
 $issued=data($rhApi->issue(req('/x',['name'=>'Sistema de ensaio','company'=>'Empresa fictícia','valid_days'=>10],$user)));
 $adminIntegrations=data($rhApi->index(req('/x',[],$user)));
 ok(!isset($adminIntegrations['accounts']['data'][0]['token_hash'])&&
@@ -1816,19 +1815,28 @@ ok(status(fn()=>$rhApi->employees($readRh()))===401
 
 echo "\nFicha de cadastro RH\n";
 (require __DIR__.'/../database/migrations/2026_11_27_060010_add_rh_employee_profile.php')->up();
-$catalogueEmployee=['company'=>'Empresa fictícia','code'=>'RH-FICHA','name'=>'Ficha de ensaio','admission'=>'2026-01-01','status'=>'activo',
-    'profile'=>['nuit'=>'123456789','account'=>'000123','department'=>'Secção fictícia','pay_regime'=>'Mensal','base_salary'=>'1500.00']];
+(require __DIR__.'/../database/migrations/2026_11_30_180001_add_rh_branch_registration.php')->up();
+$department=data($rhRecords->createDepartment(req('/x',['branch_id'=>$sede,'name'=>'Operações de ensaio'],$user)))['id'];
+$catalogueEmployee=['branch_id'=>$sede,'department_id'=>$department,'name'=>'Ficha de ensaio','admission'=>'2026-01-01','status'=>'activo',
+    'profile'=>['nuit'=>'123456789','account'=>'000123','pay_regime'=>'Mensal','base_salary'=>'1500.00']];
 $ce=data($rhRecords->employee(req('/x',$catalogueEmployee,$user)))['id'];
 $cp=data($rhRecords->employeeProfile(req('/x',[],$user),$ce));
 ok($cp['profile']['account']==='000123'&&!str_contains(DB::table('cis_rh_employees')->where('id',$ce)->value('profile_encrypted'),'000123'),
     'ficha preserva zeros iniciais e guarda dados bancários cifrados');
 $oldProfile=data($rhRecords->employeeProfile(req('/x',[],$user),$created));
 ok($oldProfile['employee']['profile_revision']===1&&$oldProfile['profile']===[],'fichas existentes continuam disponíveis');
-$changeProfile=array_diff_key($catalogueEmployee,array_flip(['company','code','profile']))+['revision'=>1,'profile'=>['department'=>'Nova secção fictícia']];
+ok($cp['employee']['code']==='001'&&$cp['profile']['department']==='Operações de ensaio','código automático e departamento do balcão');
+ok(status(fn()=>$rhRecords->employee(req('/x',['branch_id'=>$mat]+$catalogueEmployee,$user)))===422,'rejeita um departamento de outro balcão');
+$next=data($rhRecords->employee(req('/x',['branch_id'=>$mat,'department_id'=>null]+$catalogueEmployee,$user)))['id'];
+ok(DB::table('cis_rh_employees')->where('id',$next)->value('code')==='002','sequência partilhada e departamento opcional');
+$changeProfile=array_diff_key($catalogueEmployee,array_flip(['branch_id','department_id','profile']))+['revision'=>1,'branch_id'=>$mat];
 $rhRecords->updateEmployee(req('/x',$changeProfile,$user),$ce);
 ok(status(fn()=>$rhRecords->updateEmployee(req('/x',$changeProfile,$user),$ce))===409
     && data($rhRecords->employeeProfile(req('/x',[],$user),$ce))['profile']['nuit']==='123456789',
     'edição preserva campos não enviados e rejeita revisão desactualizada');
+$moved=data($rhRecords->employeeProfile(req('/x',[],$user),$ce));
+ok($moved['employee']['code']==='001'&&(int)$moved['employee']['branch_id']===$mat&&$moved['employee']['department_id']===null,
+    'transferência de balcão mantém o código e limpa o departamento anterior');
 
 echo "== Mora contratual: escolher outro tratamento, base capital / juros / prestação\n";
 $tdl=now($tz)->toDateString();
