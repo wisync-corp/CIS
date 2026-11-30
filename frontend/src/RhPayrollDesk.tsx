@@ -1,3 +1,4 @@
+import RhSalarySimulator from './RhSalarySimulator';
 import {useEffect,useState,type FormEvent} from 'react';
 import {Calculator,CheckCircle2,Plus,Save} from 'lucide-react';
 import {Badge,Chips,Empty,Pager,Person,date,money,monthName} from './rh/ui';
@@ -18,6 +19,18 @@ const blank={days_worked:'',hours_worked:'0',unjustified_absences:'0',overtime:'
 const today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Africa/Maputo',year:'numeric',month:'2-digit'}).format(new Date()).slice(0,7);
 
 export default function RhPayrollDesk({token}:{token:string}){
+ const [simulating,setSimulating]=useState(false);
+ return <>
+  <div className="cis-home-tabs rh-tabs" aria-label="Folha salarial">
+   <button type="button" className={!simulating?'selected':''} aria-pressed={!simulating} onClick={()=>setSimulating(false)}>Folha salarial</button>
+   <button type="button" className={simulating?'selected':''} aria-pressed={simulating} onClick={()=>setSimulating(true)}>Simulador de salário</button>
+  </div>
+  <div hidden={simulating}><RhPayrollWork token={token}/></div>
+  {simulating&&<RhSalarySimulator token={token}/>}
+ </>;
+}
+
+function RhPayrollWork({token}:{token:string}){
  const [period,setPeriod]=useState(today),[rows,setRows]=useState<Line[]>([]),[page,setPage]=useState(1),[lastPage,setLastPage]=useState(1),[reload,setReload]=useState(0);
  const [search,setSearch]=useState(''),[found,setFound]=useState<Employee[]>([]),[employee,setEmployee]=useState<Employee|null>(null),[edit,setEdit]=useState<Line|null>(null);
  const [form,setForm]=useState(blank),[preview,setPreview]=useState<Preview|null>(null),[closing,setClosing]=useState<Line|null>(null);
