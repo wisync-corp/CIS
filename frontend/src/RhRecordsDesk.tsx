@@ -13,7 +13,7 @@ export const rhSections=[
 export type RhSection=typeof rhSections[number][0];
 const titles=Object.fromEntries(rhSections);
 type Account={id:number;name:string;email:string;active?:boolean|number};
-type Employee={user?:Account|null;id:number;name:string;company:string;code:string;admission:string;category:string;status:string};
+type Employee={branch_name?:string|null;user?:Account|null;id:number;name:string;company:string;code:string;admission:string;category:string;status:string};
 type Row={payment_totals?:{planned:number;paid:number;balance:number};review_status?:'pendente'|'aprovado'|'rejeitado'|null;revision?:number;decision_note?:string|null;id:number;reference_date:string;parent_id:number|null;name:string;company:string;code:string;details:Record<string,string|null>};
 type Page<T>={data:T[];current_page:number;last_page:number};
 type Response={employees:Page<Employee>;records:Page<Row>|null;totals:Partial<Record<RhSection,number>>};
@@ -258,7 +258,7 @@ export default function RhRecordsDesk({token,section,onNavigate,onOpen}:{token:s
     <label className="cis-profile-field"><span>Estado</span><select value={form.status} onChange={e=>setForm({...form,status:e.target.value})}><option value="activo">Activo</option><option value="inactivo">Inactivo</option></select></label>
    </>:<>
     <label className="cis-profile-field"><span>Colaborador</span><input value={candidate} required placeholder="Pesquise por nome ou código" onChange={e=>{setCandidate(e.target.value);setChosen(null);setPlan(null);setForm({...form,parent_id:''});}}/></label>
-    {!chosen&&matches.length>0&&<div className="cis-prop-actions">{matches.map(x=><button type="button" key={x.id} onClick={()=>{setChosen(x);setCandidate(x.name+' · '+x.code+' · '+x.company);}}>{x.name} · {x.code} · {x.company}</button>)}</div>}
+    {!chosen&&matches.length>0&&<div className="cis-prop-actions">{matches.map(x=><button type="button" key={x.id} onClick={()=>{setChosen(x);setCandidate(x.name+' · '+x.code+' · '+(x.branch_name??x.company));}}>{x.name} · {x.code} · {x.branch_name??x.company}</button>)}</div>}
     {parentKind&&chosen&&<label className="cis-profile-field"><span>{parentKind==='contratos'?'Contrato associado':'Indemnização associada'}</span><select required value={form.parent_id} onChange={e=>setForm({...form,parent_id:e.target.value})}><option value="">Seleccione</option>{parents.map(x=><option key={x.id} value={x.id}>#{x.id} · {x.reference_date}</option>)}</select></label>}
     {field('reference_date',section==='prestacoes'?'Data prevista':'Data de referência','date')}
     {['contratos','ferias'].includes(section)&&field('end','Data final','date',section==='ferias')}
@@ -283,7 +283,7 @@ export default function RhRecordsDesk({token,section,onNavigate,onOpen}:{token:s
    :!shown.length?<Empty title="Nenhum registo com este estado nesta página."/>
    :<div className="cis-table-scroll rh-scroll"><table className="rh-table rh-cards">
     <thead><tr><th>Colaborador</th>{cols.map(c=><th key={c.h} className={c.num?'num':undefined}>{c.h}</th>)}</tr></thead>
-    <tbody>{shown.map(x=><tr key={x.id}><td><Person name={x.name} code={x.code} company={x.company}/></td>{cols.map(c=><td key={c.h} data-label={c.h} className={c.num?'num':c.wrap?'wrap':'nowrap'}>{c.v(x as never)}</td>)}</tr>)}</tbody>
+    <tbody>{shown.map(x=><tr key={x.id}><td><Person name={x.name} code={x.code} company={worker?((x as Employee).branch_name??'Balcão por atribuir'):x.company}/></td>{cols.map(c=><td key={c.h} data-label={c.h} className={c.num?'num':c.wrap?'wrap':'nowrap'}>{c.v(x as never)}</td>)}</tr>)}</tbody>
    </table></div>}
    <Pager page={page} last={pages?.last_page??1} onPage={setPage}/>
   </>}
