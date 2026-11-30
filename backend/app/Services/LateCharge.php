@@ -19,7 +19,7 @@ final class LateCharge
             'mora.tipo'=>['required_with:mora','in:'.implode(',', self::TYPES)],
             'mora.valor'=>['required_if:mora.tipo,fixo_unico,fixo_periodico,misto','numeric','min:0','max:9999999','decimal:0,2'],
             'mora.taxa'=>['required_if:mora.tipo,percentual_unico,percentual_periodico','required_if:mora.componente,percentagem','numeric','min:0','max:100','decimal:0,4'],
-            'mora.base'=>['required_with:mora.taxa','in:capital,saldo'],
+            'mora.base'=>['required_with:mora.taxa','in:capital,saldo,juros'],
             'mora.periodicidade'=>['required_if:mora.tipo,fixo_periodico,percentual_periodico,misto','in:diaria,semanal,quinzenal,mensal,personalizada'],
             'mora.dias_periodo'=>['required_if:mora.periodicidade,personalizada','integer','min:1','max:366'],
             'mora.carencia'=>['sometimes','integer','min:0','max:366'],
@@ -39,21 +39,24 @@ final class LateCharge
         ];
     }
 
-    public static function calculate(array $rule, CarbonImmutable $due, CarbonImmutable $paid, int $capital, int $balance, float $legacyRate, int $legacyFine, bool $whole, bool $mayAdjust): array
+    /**
+     * Base percentual: «capital» (capital em dívida da prestação), «juros» (juros da prestação) ou
+     * «saldo» (a prestação: valor em dívida). Com mora contratual, outro tratamento só é simulado;
+     * cobrá-lo exige o administrador e motivo (verificado por quem regista — fora_do_contrato).
+     */
+    public static function calculate(array $rule, CarbonImmutable $due, CarbonImmutable $paid, int $capital, int $balance, float $legacyRate, int $legacyFine, bool $whole, bool $mayAdjust, int $interest = 0): array
     {
         $type=$rule['tipo'];
         $decision=$rule['decisao']??'integral';
         abort_if($decision!=='integral'&&!$mayAdjust,403,'Sem permissão para reduzir ou dispensar a mora.');
-        if ($legacyRate>0) {
-            abort_unless($type==='legado',422,'Esta prestação tem uma regra de mora contratual.');
-        } else {
+        if ($legacyRate<=0) {
             abort_if($type==='legado',422,'Esta prestação não tem uma taxa de mora contratual.');
         }
         $delay=max(0,(int)$due->diffInDays($paid,false));
         $grace=(int)($rule['carencia']??0);
         $origin=empty($rule['contar_desde_vencimento'])?$due->addDays($grace):$due;
         $days=$delay>$grace?max(0,(int)$origin->diffInDays($paid,false)):0;
-        $base=($rule['base']??'saldo')==='capital'?$capital:$balance;
+        $base=match ($rule['base']??'saldo') { 'capital'=>$capital, 'juros'=>$interest, default=>$balance };
         $periods=0;
         if ($type==='legado') {
             $charge=$legacyFine;
@@ -94,6 +97,7 @@ final class LateCharge
         return [
             'tipo'=>$type,'regra'=>$rule,'dias_sujeitos'=>$type==='legado'?$delay:$days,'periodos'=>$type==='legado'?($delay>0?1:0):$periods,
             'base_centimos'=>$base,'calculado_centimos'=>$charge,'cobrado_centimos'=>$collected,
+            'fora_do_contrato'=>$legacyRate>0&&$type!=='legado','contratual_centimos'=>$legacyRate>0?$legacyFine:null,
         ];
     }
 

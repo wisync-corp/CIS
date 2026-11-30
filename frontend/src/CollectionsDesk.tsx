@@ -90,9 +90,7 @@ export default function CollectionsDesk({token,embeddedContract,embeddedProfile,
  const [paymentNature,setPaymentNature]=useState<'recebido'|'nao_recebido'|null>(null);
  const [ord,setOrd]=useState(initialOrder??'');
  const enc=useCreditCharges(token);
- const lateInit=enc?.mora.automatica?{...initialLateCharge,tipo:'empresa'}:initialLateCharge;
  const [lateDraft,setLateDraft]=useState(initialLateCharge);
- useEffect(()=>{if(enc?.mora.automatica)setLateDraft(d=>d.tipo===''?{...d,tipo:'empresa'}:d);},[enc]);
  const [paymentAmount,setPaymentAmount]=useState('');
  const [reviewDate,setReviewDate]=useState(today());
  const [renewStart,setRenewStart]=useState('');
@@ -233,6 +231,8 @@ export default function CollectionsDesk({token,embeddedContract,embeddedProfile,
  const late=payDateOk&&/^\d{4}-\d{2}-\d{2}$/.test(String(selectedInstallment?.['Data de Cobrança']??'').slice(0,10))
   &&datePayment>String(selectedInstallment?.['Data de Cobrança']).slice(0,10);
  const legacyFine=num(selectedInstallment?.['% de Multa']??profile?.contract['% de Multa'])>0;
+ const lateInit=enc?.mora.automatica&&!legacyFine?{...initialLateCharge,tipo:'empresa'}:initialLateCharge;
+ useEffect(()=>{if(enc?.mora.automatica&&!legacyFine)setLateDraft(d=>d.tipo===''?{...d,tipo:'empresa'}:d);},[enc,legacyFine]);
  const showLate=late&&(live||opCash)&&paymentNature==='recebido';
  const lateRule=showLate?lateChargeRule(lateDraft,legacyFine):null;
  const lateSignature=lateRule?JSON.stringify(lateRule):'';
@@ -246,7 +246,7 @@ export default function CollectionsDesk({token,embeddedContract,embeddedProfile,
  const canQuote=live&&flowReceived&&payDateOk&&(!showLate||!!lateSignature)&&(!renewing||/^\d{4}-\d{2}-\d{2}$/.test(renewStart))&&!!selectedInstallment&&installmentEligible(selectedInstallment);
  const refOk=evidenceRef.trim().length>=4;
  const canOpExecute=opMode&&(!showLate||!!lateSignature)&&!!scenarioQuote&&(mode!=='parcial'||(scenarioQuote as Record<string,unknown>).valor!=null)&&!!(scenarioQuote as Record<string,unknown>).registo_activo&&(opCash?(!!activeAccount&&refOk&&payDateOk):true)&&confirmReceipt&&!paying&&payWait===0;
- const canExecute=live&&flowReceived&&(!showLate||!!lateSignature)&&!!quote&&!!quote.registo_activo&&!!activeAccount&&refOk&&confirmReceipt&&!paying&&payWait===0;
+ const canExecute=live&&flowReceived&&(!showLate||!!lateSignature)&&!(legacyFine&&!!lateRule&&lateRule.tipo!=='legado'&&(!can('definicoes')||String((lateRule as {motivo?:string}).motivo??'').trim().length<5))&&!!quote&&!!quote.registo_activo&&!!activeAccount&&refOk&&confirmReceipt&&!paying&&payWait===0;
 
  function selectContract(numero:string){setSelected(numero);setEvents(null);setProfile(null);setPaymentNature(null);setMode('total');setView('resumo');setAccountId('');setChannel('');setEvidenceRef('');setLateDraft(lateInit);setQuote(null);setScenarioQuote(null);window.scrollTo({top:0,behavior:'smooth'});}
  function back(){setSelected(null);setProfile(null);setMessage('');setRefresh(v=>v+1);}

@@ -1830,6 +1830,25 @@ ok(status(fn()=>$rhRecords->updateEmployee(req('/x',$changeProfile,$user),$ce))=
     && data($rhRecords->employeeProfile(req('/x',[],$user),$ce))['profile']['nuit']==='123456789',
     'edição preserva campos não enviados e rejeita revisão desactualizada');
 
+echo "== Mora contratual: escolher outro tratamento, base capital / juros / prestação\n";
+$tdl=now($tz)->toDateString();
+$lm=$mk(['Nr do Contracto'=>'MORA-001','Nº'=>9301,'% de Multa'=>10,'Data de Inicio'=>now($tz)->subDays(40)->toDateString(),'Data de Cobrança'=>now($tz)->subDays(10)->toDateString()]);
+$lp=fn(?array $mora,?User $u=null)=>data($CCx->preview(req('/x',['data_pagamento'=>$tdl,'cobrar_multa'=>$mora===null]+($mora?['mora'=>$mora]:[]),$u??$admin),'MORA-001',$lm));
+ok(abs($lp(null)['multa']-15)<0.01,'mora do contrato: 10% sobre os juros (150) = 15,00');
+$alt=fn(string $b)=>['tipo'=>'percentual_unico','taxa'=>'2','base'=>$b,'carencia'=>0,'decisao'=>'integral'];
+$pj=$lp($alt('juros'));$pc=$lp($alt('capital'));$ps=$lp($alt('saldo'));
+ok(abs($pj['multa']-3)<0.01 && abs($pc['multa']-20)<0.01 && abs($ps['multa']-23)<0.01,'outro tratamento (2% único): sobre os juros 3,00 · sobre o capital 20,00 · sobre a prestação 23,00');
+ok($pj['mora_detalhe']['fora_do_contrato']===true && $pj['mora_detalhe']['contratual_centimos']===1500,'a simulação mostra a mora do contrato para comparar (15,00)');
+ok(abs($lp($alt('capital'),$g2)['multa']-20)<0.01,'o gestor também simula');
+$accL=DB::table('cis_cash_accounts')->insertGetId(['code'=>'MORA-CX','name'=>'Mora','type'=>'numerario','currency'=>'MZN','status'=>'activa','opening_balance'=>'5000.00',
+    'cut_at'=>now(),'opening_extracto_nr'=>(int)$db->table('Extracto')->max('Nr'),'validated_at'=>now(),'created_at'=>now(),'updated_at'=>now()]);
+$payL=fn(array $mora,User $u)=>$CCx->collect(req('/x',['data_pagamento'=>$tdl,'cobrar_multa'=>false,'mora'=>$mora,'valor_recebido'=>'1170.00','conta_id'=>$accL,'referencia'=>'REC-MORA-1',
+    'idempotency_key'=>(string)\Illuminate\Support\Str::uuid(),'confirmacao_recebimento'=>true],$u),'MORA-001',$lm);
+ok(status(fn()=>$payL($alt('capital')+['motivo'=>'Acordo especial'],$g2))===403,'gestor não cobra com outro tratamento num contrato com mora própria');
+ok(status(fn()=>$payL($alt('capital'),$admin))===422,'sem motivo, nem o administrador');
+$rl=data($payL($alt('capital')+['motivo'=>'Acordo especial'],$admin));
+ok(($rl['registado']??false)===true,'administrador cobra 1 150 + 20 de mora sobre o capital, com motivo');
+
 } catch (\Throwable $e) {
     fwrite(STDERR,"ERRO NÃO ESPERADO: ".get_class($e).': '.$e->getMessage()."\n".$e->getTraceAsString()."\n");
     exit(2);

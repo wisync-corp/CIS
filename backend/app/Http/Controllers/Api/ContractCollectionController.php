@@ -33,6 +33,9 @@ use Illuminate\Validation\ValidationException;
  */
 final class ContractCollectionController extends Controller
 {
+    /** true nas operações que gravam: outro tratamento de mora num contrato com mora contratual exige administrador e motivo. */
+    private bool $writing=false;
+
     private function admin(Request $request): void
     {
         $u=$request->user();
@@ -66,7 +69,9 @@ final class ContractCollectionController extends Controller
         $keep=fn(?array $r)=>array_intersect_key($r??[],array_flip(['decisao','valor_reduzido','motivo']));
         $auto=\App\Support\CreditCharges::companyLateRule();
         if ($fineRate>0) {
-            return ($rule['tipo']??null)==='empresa'?['tipo'=>'legado']+$keep($rule):$rule;
+            // Mora contratual: «empresa» passa a ser a regra da empresa (outro tratamento), se existir.
+            if (($rule['tipo']??null)==='empresa') return $auto?$auto+$keep($rule):['tipo'=>'legado']+$keep($rule);
+            return $rule;
         }
         if (($rule['tipo']??null)==='empresa') {
             abort_unless($auto,422,'A mora automática da empresa está desligada (Definições › Cobrança e juros de mora).');
@@ -129,12 +134,18 @@ final class ContractCollectionController extends Controller
         $lateCharge=null;
         if ($rule!==null) {
             $principal=max(0,$baseC-$interestC);
+            $contractFineC=$delay>0&&$fineRate>0?($origem==='cis'?LegacyContractPricing::upwards($interestC/100*$fineRate/100)*100:(int)round($interestC*$fineRate/100)):0;
             $lateCharge=\App\Services\LateCharge::calculate(
                 $rule,$due,$today,max(0,$principal-max(0,$alreadyPaid-$interestC)),
-                max(0,$baseC-$alreadyPaid),$fineRate,$fineC,$origem==='cis',
-                \App\Support\Permissions::can($user,'definicoes')
+                max(0,$baseC-$alreadyPaid),$fineRate,$contractFineC,$origem==='cis',
+                \App\Support\Permissions::can($user,'definicoes'),$interestC
             );
             if ($lateCharge['tipo']==='legado') $lateCharge['base_centimos']=$interestC;
+            if ($lateCharge['fora_do_contrato'] && $this->writing) {
+                abort_unless(\App\Support\Permissions::can($user,'definicoes'),403,
+                    'Este contrato tem mora contratual: só o administrador pode cobrar com outro tratamento de mora.');
+                abort_if(mb_strlen(trim((string)($rule['motivo']??'')))<5,422,'Indique o motivo para usar outro tratamento de mora em vez do contratual.');
+            }
             $fineC=$lateCharge['cobrado_centimos'];
         } else {
             $avisos[]='Liquidação total. Juros de mora opcionais sobre os juros (Parcelas.frm).';
@@ -215,6 +226,7 @@ final class ContractCollectionController extends Controller
         $this->paymentDate($row,$data['data_pagamento'],$request->user());
         $q=$this->quote($row,$data['data_pagamento'],(bool)$data['cobrar_multa'],$data['mora']??null,$request->user());
         unset($q['_cents']);
+        $q['pode_mudar_mora']=\App\Support\Permissions::can($request->user(),'definicoes');
         $q['registo_activo']=CashAccountLedger::flag('CIS_COLLECTION_WRITES_APPROVED')
             && CashAccountLedger::flag('CIS_CASH_WRITES_APPROVED')
             && CashAccountLedger::flag(CashAccountLedger::FLAG);
@@ -224,6 +236,7 @@ final class ContractCollectionController extends Controller
     public function collect(Request $request, string $numero, int $ordem)
     {
         $this->admin($request);
+        $this->writing=true;
         abort_unless(CashAccountLedger::flag('CIS_COLLECTION_WRITES_APPROVED'),503,
             'A cobrança real ainda não foi activada no servidor.');
         CashAccountLedger::requireReady();
@@ -444,6 +457,7 @@ final class ContractCollectionController extends Controller
         $this->paymentDate($row,$data['data_pagamento'],$request->user());
         $q=$this->renewalPlan($db,$row,$data['data_pagamento'],(bool)$data['cobrar_multa'],$data['data_inicio'],$data['mora']??null,$request->user(),$data['encargos']??null);
         unset($q['_cents']);
+        $q['pode_mudar_mora']=\App\Support\Permissions::can($request->user(),'definicoes');
         $q['registo_activo']=CashAccountLedger::flag('CIS_COLLECTION_WRITES_APPROVED')
             && CashAccountLedger::flag('CIS_CASH_WRITES_APPROVED')
             && CashAccountLedger::flag(CashAccountLedger::FLAG);
@@ -453,6 +467,7 @@ final class ContractCollectionController extends Controller
     public function renew(Request $request, string $numero, int $ordem)
     {
         $this->admin($request);
+        $this->writing=true;
         abort_unless(CashAccountLedger::flag('CIS_COLLECTION_WRITES_APPROVED'),503,
             'A cobrança real ainda não foi activada no servidor.');
         CashAccountLedger::requireReady();
@@ -808,6 +823,7 @@ final class ContractCollectionController extends Controller
     public function operate(Request $request, string $numero, int $ordem)
     {
         $this->admin($request);
+        $this->writing=true;
         abort_unless(CashAccountLedger::flag('CIS_COLLECTION_WRITES_APPROVED'),503,'As operações de cobrança ainda não foram activadas no servidor.');
         $d=$this->operationRules($request);
         $cash=in_array($d['operacao'],self::CASH_OPS,true);
