@@ -152,6 +152,20 @@ final class RhPayrollController extends Controller
             }
         }
         $rules=RhSettingsController::rulesFor($data['reference'],$company,$category,$code);
+        // Simulação: parâmetros em falta usam valores por omissão (sinalizados no resultado);
+        // sem tabela de IRPS a simulação continua e avisa que o IRPS não foi calculado.
+        $defaults=['BASE_DIAS_MES'=>'30','BASE_HORAS_DIA'=>'8','INSS_CONDICAO_CANALIZAR'=>'Sim','INSS_TAXA_COLAB'=>'0.03','INSS_TAXA_EMP'=>'0.04',
+            'INSS_COLAB_ARRED_CASAS'=>'2','INSS_EMP_ARRED_CASAS'=>'2','IRPS_ARRED_CASAS'=>'2','ARRED_CASAS_DEFAULT'=>'2','IRPS_DEPENDENTES_MAX'=>'4',
+            'DIAS_TRABALHADOS_MODO'=>'base_mensal'];
+        $present=collect($rules['parametros'])->pluck('Codigo_Parametro')->all();
+        $assumed=[];
+        foreach ($defaults as $key=>$value) {
+            if (in_array($key,$present,true)) continue;
+            $assumed[$key]=$value;
+            $rules['parametros'][]=['Codigo_Parametro'=>$key,'Valor'=>$value,'Tipo_Valor'=>'Decimal','Nivel_Aplicacao'=>'global','Empresa'=>'','Categoria'=>'',
+                'Codigo_Colaborador'=>'','Vigencia_Inicio'=>$data['reference'],'Vigencia_Fim'=>null,'Versao'=>0,'Estado'=>'Por omissão'];
+        }
+        $rules['sem_tabela_irps_permitido']=true;
         $input=$data;
         $input['department']=$data['department']??'';
         $input['regime']=$data['direction']==='net'?'mensal':($data['regime']??'mensal');
@@ -185,6 +199,9 @@ final class RhPayrollController extends Controller
         $result=$data['direction']==='gross'
             ? RhPayrollCalculation::run($input,$rules)
             : RhPayrollCalculation::grossForNet($input,$rules);
+        $result['assumidos']=$assumed;
+        $result['sem_tabela_irps']=empty($rules['escaloes']);
+        $result['dias_trabalhados']=$input['days_worked']??null;
         return response()->json($result)->header('Cache-Control','no-store, private');
     }
 
