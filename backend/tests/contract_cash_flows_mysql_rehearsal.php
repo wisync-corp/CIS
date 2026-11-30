@@ -1849,6 +1849,26 @@ ok(status(fn()=>$payL($alt('capital'),$admin))===422,'sem motivo, nem o administ
 $rl=data($payL($alt('capital')+['motivo'=>'Acordo especial'],$admin));
 ok(($rl['registado']??false)===true,'administrador cobra 1 150 + 20 de mora sobre o capital, com motivo');
 
+echo "== Reforço numa prestação com pagamentos parciais\n";
+$accRP=DB::table('cis_cash_accounts')->insertGetId(['code'=>'REFORCO-PARC','name'=>'Reforço parcial','type'=>'numerario','currency'=>'MZN','status'=>'activa','opening_balance'=>'5000.00',
+    'cut_at'=>now(),'opening_extracto_nr'=>(int)$db->table('Extracto')->max('Nr'),'validated_at'=>now(),'created_at'=>now(),'updated_at'=>now()]);
+$rpOrd=$mk(['Nr do Contracto'=>'RP-001','Valor Pago'=>400,'Situação de Pagamento'=>'Pagamento Parcial']);
+$db->table('Extracto')->insert(['Contracto'=>'RP-001','Cliente'=>'Cliente Encargos','Parcela'=>'1','Data da Operação'=>now($tz)->subDays(5)->toDateString(),
+    'Valor'=>400,'Tipo de Movimento'=>'Entradas','Descrição'=>'Pagamento parcial | REF:REC-RP-1','usuario'=>'vba']);
+$rpReq=['operacao'=>'reforco','ordem'=>$rpOrd,'valor'=>'200.00','taxa'=>15,'data'=>now($tz)->toDateString()];
+$rpPrev=data($CCx->creditChange(req('/x',$rpReq,$admin),'RP-001'));
+ok($rpPrev['capital']==='1200.00' && $rpPrev['valor_a_pagar']==='1380.00' && $rpPrev['valor_pago']==='400.00' && $rpPrev['saldo_em_aberto']==='980.00',
+    'prévia do reforço numa prestação parcialmente paga: 1 380 a pagar, 400 já pagos, 980 em aberto');
+data($CCx->creditChange(req('/x',$rpReq+['confirmar'=>true,'motivo'=>'Reforço com parcial','referencia'=>'DOC-RP-1','conta_id'=>$accRP,
+    'idempotency_key'=>(string)\Illuminate\Support\Str::uuid(),'valor_confirmado'=>'1380.00'],$admin),'RP-001'));
+$rpRow=$db->table('Contractos')->where('Ordem',$rpOrd)->first();
+ok((float)$rpRow->{'Valor Pago'}===400.0 && (float)$rpRow->{'Valor a Pagar'}===1380.0 && (int)$rpRow->Capital===1200 && in_array($rpRow->Estado,['Pendente','Pagamento Atrasado'],true),
+    'o reforço mantém os 400 já pagos e a prestação continua em aberto');
+ok($db->table('Extracto')->where('Contracto','RP-001')->where('Tipo de Movimento','Saídas')->sum('Valor')==200,'o reforço sai da Caixa (200)');
+$rpBad=$mk(['Nr do Contracto'=>'RP-002','Valor Pago'=>400,'Situação de Pagamento'=>'Pagamento Parcial']);
+ok(status(fn()=>$CCx->creditChange(req('/x',['operacao'=>'reforco','ordem'=>$rpBad,'valor'=>'200.00','taxa'=>15],$admin),'RP-002'))===409,
+    'parcial sem entrada correspondente no Extracto continua a pedir reconciliação');
+
 } catch (\Throwable $e) {
     fwrite(STDERR,"ERRO NÃO ESPERADO: ".get_class($e).': '.$e->getMessage()."\n".$e->getTraceAsString()."\n");
     exit(2);

@@ -4,7 +4,7 @@ import {useCan} from './perms';
 
 type Row=Record<string,string|number|null>;
 type Operation='reforco'|'abate'|'recuperacao'|'anular_abate';
-type Result={valor:string;capital?:string;juros?:string;prazo?:string;periodo_referencia?:number|null;origem_taxa?:'manual'|'tabela'|'prestacao';valor_a_pagar?:string;saldo_recuperavel?:string;saldo_apos_operacao?:string;vencimento?:string;taxa?:number;prestacoes?:number;dias_atraso?:number;dias_minimos?:number;antecipado?:boolean;notice:string};
+type Result={valor:string;capital?:string;juros?:string;prazo?:string;periodo_referencia?:number|null;origem_taxa?:'manual'|'tabela'|'prestacao';valor_a_pagar?:string;valor_pago?:string;saldo_em_aberto?:string;saldo_recuperavel?:string;saldo_apos_operacao?:string;vencimento?:string;taxa?:number;prestacoes?:number;dias_atraso?:number;dias_minimos?:number;antecipado?:boolean;notice:string};
 type Account={id:number;code:string;name:string;status:string};
 const api=import.meta.env.VITE_API_URL||'/api';
 const money=new Intl.NumberFormat('pt-MZ',{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -81,7 +81,7 @@ export default function CreditChanges({token,numero,installments,onChanged}:{tok
  const choices=operation==='recuperacao'?writtenOff:fixed;
  const actions=[
   {id:'reforco' as const,title:'Reforço de crédito',icon:ArrowUpRight,enabled:fixed.length>0,
-   detail:fixed.length?'Aumentar o capital, mantendo o vencimento.':open.length?'Requer uma prestação em aberto com juro fixo.':'Requer uma prestação em aberto.'},
+   detail:fixed.length?'Aumentar o capital, mantendo o vencimento e os pagamentos parciais já feitos.':open.length?'Requer uma prestação em aberto com juro fixo.':'Requer uma prestação em aberto.'},
   {id:'abate' as const,title:'Abate de crédito',icon:Archive,enabled:open.length>0,
    detail:open.length?'Retirar o saldo da carteira activa e manter a possibilidade de recuperação.':'Não há prestações em aberto para abater.'},
   {id:'recuperacao' as const,title:'Recuperar saldo abatido',icon:RotateCcw,enabled:writtenOff.length>0,
@@ -104,7 +104,7 @@ export default function CreditChanges({token,numero,installments,onChanged}:{tok
     {operation!=='anular_abate'&&<label>Data da operação<input type="date" value={date} max={today()} disabled={!can('contratos.data')} onChange={e=>{resetPreview();setDate(e.target.value||today());}}/>{!can('contratos.data')&&<small>Só com a data de hoje.</small>}</label>}
     {cash&&<>
      <label>Prestação<select value={order} onChange={e=>{resetPreview();setOrder(e.target.value);setRate(null);}}><option value="">Seleccione</option>
-      {choices.map(row=><option key={String(row.Ordem)} value={String(row.Ordem)}>Prestação {row['Nº da Parcela']}</option>)}
+      {choices.map(row=><option key={String(row.Ordem)} value={String(row.Ordem)}>Prestação {row['Nº da Parcela']}{operation==='reforco'&&Number(row['Valor Pago']||0)>0?' · já pago '+money.format(Number(row['Valor Pago']))+' MT':''}</option>)}
      </select></label>
      <label>Montante (MT)<input inputMode="decimal" value={amount} onChange={e=>{resetPreview();setAmount(e.target.value);}}/></label>
      {operation==='reforco'&&<label>Taxa de juro (%)<input type="number" min="0" max="100" step="1" value={rate??String(preview?.taxa??'')} placeholder="Calculada ao digitar" disabled={!order} onBlur={()=>{if(rate==='')setRate(null);}} onChange={e=>{resetPreview();setRate(e.target.value);}}/><small>Sugerida pela faixa do capital após o reforço e pelo prazo em vigor. Pode alterá-la antes de confirmar.</small></label>}
@@ -124,6 +124,8 @@ export default function CreditChanges({token,numero,installments,onChanged}:{tok
     {preview.capital!=null&&<div><dt>Capital após o reforço</dt><dd>{money.format(Number(preview.capital))} MT</dd></div>}
     {preview.juros!=null&&<div><dt>Valor dos juros</dt><dd>{money.format(Number(preview.juros))} MT</dd></div>}
     {preview.valor_a_pagar&&<div><dt>Valor da prestação</dt><dd>{money.format(Number(preview.valor_a_pagar))} MT</dd></div>}
+    {preview.valor_pago&&Number(preview.valor_pago)>0&&<div><dt>Já pago (parcial)</dt><dd>{money.format(Number(preview.valor_pago))} MT</dd></div>}
+    {preview.saldo_em_aberto&&Number(preview.valor_pago||0)>0&&<div><dt>Saldo em aberto após o reforço</dt><dd>{money.format(Number(preview.saldo_em_aberto))} MT</dd></div>}
     {preview.prazo&&<div><dt>Prazo em vigor</dt><dd>{preview.prazo}</dd></div>}
     {preview.vencimento&&<div><dt>Vencimento mantido</dt><dd>{preview.vencimento.split('-').reverse().join('/')}</dd></div>}
     {preview.taxa!==undefined&&<div><dt>Taxa de juro</dt><dd>{preview.taxa}%{preview.origem_taxa==='tabela'?' · Tabela de '+preview.periodo_referencia+' dias':preview.origem_taxa==='manual'?' · Taxa indicada':' · Taxa actual da prestação'}</dd></div>}

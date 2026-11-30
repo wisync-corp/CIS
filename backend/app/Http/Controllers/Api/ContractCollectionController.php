@@ -1116,7 +1116,8 @@ final class ContractCollectionController extends Controller
                 $this->opBase($db,$row);
                 abort_unless(mb_strtolower(trim((string)$row->{'Tipo de Juro'})) === 'fixo',409,'O reforço directo só se aplica a juro fixo.');
                 abort_if($date < substr((string)$row->{'Data de Inicio'},0,10),422,'A data do reforço não pode ser anterior ao início da prestação.');
-                abort_unless($this->partialPaid($db,$row)===0,409,'A prestação tem pagamentos parciais, que devem ser regularizados antes do reforço.');
+                // Pagamentos parciais já registados mantêm-se: a prestação continua em aberto e elegível.
+                $paid = $this->partialPaid($db,$row);
                 abort_unless($amount % 100 === 0,422,'O reforço de capital deve ser em meticais inteiros.');
                 $capital = (int)$row->Capital;
                 $principal = (int)$row->{'Amortização'};
@@ -1147,10 +1148,12 @@ final class ContractCollectionController extends Controller
                     : (int) round($newPrincipal*$rate);
                 $fine = CashAccountLedger::legacyCents($row->{'Valor de Multa'} ?? 0);
                 $total = $newPrincipal*100+$interest+$fine;
+                abort_unless($total > $paid,409,'O valor já pago cobre a prestação após o reforço.');
                 $changes = ['Capital'=>$capital+$increment,'Amortização'=>$newPrincipal,'% de Juro'=>$rate,
-                    'Valor de Juros'=>self::money($row,$interest),'Valor a Pagar'=>self::money($row,$total),'Valor Pago'=>0];
+                    'Valor de Juros'=>self::money($row,$interest),'Valor a Pagar'=>self::money($row,$total),'Valor Pago'=>self::money($row,$paid)];
                 $details = ['capital'=>CashAccountLedger::amount($newPrincipal*100),'juros'=>CashAccountLedger::amount($interest),
                     'valor_a_pagar'=>CashAccountLedger::amount($total),'taxa'=>$rate,
+                    'valor_pago'=>CashAccountLedger::amount($paid),'saldo_em_aberto'=>CashAccountLedger::amount($total-$paid),
                     'taxa_tabela'=>$tableRate,'periodo_referencia'=>$period,'prazo'=>$term,
                     'origem_taxa'=>isset($d['taxa'])?'manual':($tableRate!==null?'tabela':'prestacao'),
                     'vencimento'=>self::date($row->{'Data de Cobrança'},'Data de vencimento')->toDateString()];
