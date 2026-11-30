@@ -2375,3 +2375,19 @@ button.cis-black-strip:hover{border-color:#C9C2DA;box-shadow:0 4px 14px rgba(31,
 .cis-side.mini .cis-brand img.cis-brand-symbol{width:30px!important;height:auto!important;max-width:30px}
 /* Telemóvel: a barra do topo não pode ser mais larga do que o ecrã */
 @media(max-width:750px){.cis-top .cis-env{display:none}.cis-top .cis-breadcrumb{min-width:0;overflow:hidden}.cis-top .cis-breadcrumb strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cis-top-right{flex-shrink:0;gap:8px}}
+/* Cobrança: escolher outro modelo de juros e simular o valor */
+.cis-model{margin-top:14px;padding:14px;border:1px solid #E4E0EE;border-radius:12px;background:#FBFAFD}
+.cis-model h4{margin:0 0 4px}
+.cis-model>p{margin:0 0 10px;color:var(--cis-muted,#5b6472);font-size:calc(13px * var(--cis-fs))}
+.cis-model-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px}
+.cis-model-grid button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:10px 12px;border:1.5px solid #E4E0EE;border-radius:10px;background:#fff;font:inherit;text-align:left;color:var(--cis-heading);cursor:pointer}
+.cis-model-grid button span{font-weight:700;font-size:calc(12.5px * var(--cis-fs));display:flex;gap:6px;align-items:center}
+.cis-model-grid button em{font-style:normal;font-size:calc(10.5px * var(--cis-fs));padding:1px 7px;border-radius:99px;background:#EEF1F5}
+.cis-model-grid button strong{font-size:calc(18px * var(--cis-fs));color:var(--cis-primary)}
+.cis-model-grid button small{color:var(--cis-muted,#5b6472);font-size:calc(11.5px * var(--cis-fs))}
+.cis-model-grid button.on{border-color:var(--cis-primary);box-shadow:0 0 0 3px color-mix(in srgb,var(--cis-primary) 18%,transparent)}
+.cis-model-opts{display:flex;gap:14px;flex-wrap:wrap;margin-top:10px}
+.cis-model-opts label{display:flex;flex-direction:column;gap:4px;flex:1;min-width:220px;font-weight:700;font-size:calc(12.5px * var(--cis-fs))}
+.cis-model-opts input{height:38px;border:1.5px solid #E4E0EE;border-radius:9px;padding:0 10px;font:inherit;font-weight:400}
+.cis-model-opts small{font-weight:400;color:var(--cis-muted,#5b6472)}
+.cis-model-lock{margin:0;align-self:center;color:#B54708;font-size:calc(12.5px * var(--cis-fs))}
