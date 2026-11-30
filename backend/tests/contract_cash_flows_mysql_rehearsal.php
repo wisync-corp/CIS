@@ -1924,6 +1924,16 @@ ok(collect(data($rhs->history(req('/x',[],$user)))['historico'])->contains(fn($h
 $rulesNow=\App\Http\Controllers\Api\RhSettingsController::rulesFor('2026-04-01','','','');
 ok(collect($rulesNow['parametros'])->contains(fn($p)=>$p['Codigo_Parametro']==='FALTAS_DESCONTO'&&$p['Valor']==='hora'&&$p['Tipo_Valor']==='Texto'),'parâmetros novos ficam disponíveis no motor por vigência');
 
+echo "\n== Simulador de salário sem definições\n";
+$simEmpty=data($rhPay->simulate(req('/x',['direction'=>'gross','reference'=>'2025-06-01','amount'=>'1000.00','regime'=>'mensal','contribute'=>true,'dependents'=>0,
+    'allowances'=>'0','bonus'=>'0','overtime'=>'0','other_earnings'=>'0','other_deductions'=>'0'],$user)));
+ok($simEmpty['amounts']['gross']==='1000.00' && $simEmpty['amounts']['employee_inss']==='30.00' && $simEmpty['amounts']['net']==='970.00'
+    && $simEmpty['sem_tabela_irps']===true && isset($simEmpty['assumidos']['BASE_DIAS_MES'],$simEmpty['assumidos']['INSS_TAXA_COLAB']),
+    'sem parâmetros nem tabela de IRPS a simulação funciona com valores por omissão e avisa');
+$simNetEmpty=data($rhPay->simulate(req('/x',['direction'=>'net','reference'=>'2025-06-01','amount'=>'970.00','contribute'=>true,'dependents'=>0,
+    'allowances'=>'0','bonus'=>'0','overtime'=>'0','other_earnings'=>'0','other_deductions'=>'0'],$user)));
+ok($simNetEmpty['amounts']['gross']==='1000.00','cálculo inverso também funciona sem definições');
+
 } catch (\Throwable $e) {
     fwrite(STDERR,"ERRO NÃO ESPERADO: ".get_class($e).': '.$e->getMessage()."\n".$e->getTraceAsString()."\n");
     exit(2);

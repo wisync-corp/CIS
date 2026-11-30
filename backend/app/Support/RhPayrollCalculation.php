@@ -49,7 +49,10 @@ final class RhPayrollCalculation
         $employerInss=$inssApplies?round($base*(float)$v('INSS_TAXA_EMP'),(int)$v('INSS_EMP_ARRED_CASAS')):0;
         $scale=null;
         $irps=0;
-        if ($normalize($input['department'])!==$normalize($v('IRPS_ISENCAO_DEPARTAMENTO'))) {
+        // Sem departamento isento configurado, ninguém fica isento de IRPS.
+        $exempt=trim((string)($params['IRPS_ISENCAO_DEPARTAMENTO']??''));
+        $withoutTable=empty($rules['escaloes']) && !empty($rules['sem_tabela_irps_permitido']);
+        if (!$withoutTable && ($exempt===''||$normalize($input['department'])!==$normalize($exempt))) {
             foreach ($rules['escaloes'] as $candidate) {
                 if (round($base,2)>=(float)$candidate['Limite_Inferior'] &&
                     ($candidate['Limite_Superior']===null || round($base,2)<=(float)$candidate['Limite_Superior'])) {

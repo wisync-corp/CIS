@@ -293,3 +293,95 @@
 .rh-settings .rh-table td{white-space:normal}
 .rh-settings .rh-table th{white-space:nowrap}
 .rh-settings .rh-table .rh-badge{white-space:nowrap}
+
+/* ===== Alinhamento visual do RH com o resto do CIS (tipografia Manrope, cartões com sombra, herói roxo) ===== */
+.rh-card,.rh-tile,.rh-summary-item,.rh-ficha-nav,.rh-ficha-panel,.rh-param,.rh-steps li,.rh-flow li,.rh-dept-list li{box-shadow:0 5px 24px #170f2b0d}
+.rh-card,.rh-ficha-panel,.rh-ficha-nav{border-radius:14px}
+.rh-ficha-id h4,.rh-panel-head h5,.rh-card h4,.rh-form-head h4,.rh-form h4,.rh-sec-head strong,.rh-steps strong{font-family:Manrope,'DM Sans',sans-serif;font-weight:800;letter-spacing:-.2px}
+.rh-summary-item b,.rh-tile b,.rh-sum b,.rh-kpis dd,.rh-param>strong,.rh-ficha-meter b{font-family:Manrope,'DM Sans',sans-serif;font-weight:800;letter-spacing:-.4px}
+/* Indicadores como os cartões estatísticos do CIS */
+.rh-summary{gap:17px}
+.rh-summary-item{padding:20px 20px 18px;border-radius:14px;flex-direction:row-reverse;justify-content:space-between}
+.rh-summary-item b{font-size:calc(30px * var(--cis-fs,1));line-height:1;margin-bottom:10px}
+.rh-summary-item span{font-size:calc(12.5px * var(--cis-fs,1));color:var(--cis-text-muted);margin:0}
+.rh-summary-item small{font-size:calc(11px * var(--cis-fs,1))}
+/* Cabeçalho da ficha: herói roxo, como a ficha do mutuário */
+.rh-ficha-head{background:linear-gradient(125deg,var(--cis-hero-from),var(--cis-hero-to));border:0;color:#fff;padding:24px 28px;border-radius:15px;box-shadow:0 12px 35px #170f2b22}
+.rh-ficha-head .rh-avatar{background:var(--cis-tint);color:var(--cis-primary);width:60px;height:60px;font-size:21px}
+.rh-ficha-id h4{color:#fff;font-size:calc(clamp(20px,2.4vw,26px) * var(--cis-fs,1))}
+.rh-ficha-id p{color:var(--cis-hero-soft)}
+.rh-ficha-meter{color:var(--cis-hero-soft)}
+.rh-ficha-meter b{color:var(--cis-hero-accent)}
+.rh-ficha-meter .rh-progress{background:#ffffff22;border-color:#ffffff33}
+.rh-ficha-meter .rh-progress .p-info{background:var(--cis-hero-accent)}
+.rh-ficha-head .rh-badge{background:#ffffff1f;color:#fff;border-color:#ffffff40}
+/* Botão principal com as mesmas medidas do CIS */
+.rh-primary{border-radius:9px;padding:11px 16px;font-size:calc(13px * var(--cis-fs,1))}
+.rh-form{border-color:var(--cis-border);box-shadow:0 5px 24px #170f2b0d}
+.rh-form-head{padding-bottom:12px;border-bottom:1px solid var(--cis-border)}
+.rh-card h4{font-size:calc(17px * var(--cis-fs,1))}
+
+/* ===== Simulador de salário ===== */
+.rh-sim{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(320px,.9fr);gap:20px;align-items:start}
+.rh-sim-inputs{display:grid;gap:16px;min-width:0}
+.rh-sim-card{display:grid;gap:16px;padding:22px}
+.rh-seg{display:grid;grid-template-columns:1fr 1fr;padding:4px;border-radius:11px;background:var(--cis-surface-subtle);border:1px solid var(--cis-border)}
+.rh-seg button{display:inline-flex;align-items:center;justify-content:center;gap:7px;border:0;background:none;border-radius:8px;padding:10px 12px;font-weight:700;color:var(--cis-text-muted);font-size:calc(13px * var(--cis-fs,1))}
+.rh-seg button.on{background:#fff;color:var(--cis-primary);box-shadow:0 2px 8px #170f2b18}
+.rh-sim-regime{display:flex;gap:6px;flex-wrap:wrap}
+.rh-sim-amount{display:grid;gap:8px}
+.rh-sim-amount>span{font-size:calc(12.5px * var(--cis-fs,1));font-weight:700;color:var(--cis-text-muted)}
+.rh-sim-amount>div{display:flex;align-items:center;border:1px solid var(--cis-input-border);border-radius:12px;background:#fff;padding:0 18px;transition:box-shadow .12s,border-color .12s}
+.rh-sim-amount>div:focus-within{border-color:var(--cis-primary);box-shadow:0 0 0 3px var(--cis-tint)}
+.rh-sim .rh-sim-card .rh-sim-amount>div>input{flex:1;min-width:0;border:0;outline:none;background:none;padding:14px 0;font:800 calc(30px * var(--cis-fs,1)) Manrope,'DM Sans',sans-serif;color:var(--cis-heading);letter-spacing:-.6px}
+.rh-sim-amount input::placeholder{color:var(--cis-border)}
+.rh-sim-amount em{font-style:normal;font-weight:800;color:var(--cis-text-muted)}
+.rh-sim-amount small{color:var(--cis-text-muted);font-size:calc(12px * var(--cis-fs,1))}
+.rh-sim-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+.rh-field label svg{vertical-align:-2px}
+.rh-sim-row{display:flex;align-items:center;justify-content:space-between;gap:14px;padding-bottom:14px;border-bottom:1px solid var(--cis-border)}
+.rh-sim-row strong,.rh-sim-toggle strong{display:block;color:var(--cis-heading);font-size:calc(14px * var(--cis-fs,1))}
+.rh-sim-row small,.rh-sim-toggle small{display:block;color:var(--cis-text-muted);font-size:calc(12px * var(--cis-fs,1));margin-top:2px}
+.rh-stepper{display:flex;align-items:center;gap:4px;border:1px solid var(--cis-border);border-radius:10px;padding:3px}
+.rh-stepper button{width:32px;height:32px;display:grid;place-items:center;border:0;border-radius:7px;background:var(--cis-surface-subtle);color:var(--cis-primary)}
+.rh-stepper b{min-width:34px;text-align:center;font:800 calc(16px * var(--cis-fs,1)) Manrope,'DM Sans',sans-serif;color:var(--cis-heading)}
+.rh-switch{position:relative;width:46px;height:26px;border-radius:999px;border:0;background:var(--cis-border);flex-shrink:0;transition:background .15s}
+.rh-switch i{position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #0003;transition:left .15s}
+.rh-switch.on{background:var(--cis-accent)}
+.rh-switch.on i{left:23px}
+.rh-sim-toggle{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;text-align:left;border:0;background:none;padding:4px 0;color:var(--cis-text-muted)}
+.rh-sim-toggle[aria-expanded="true"] svg{transform:rotate(180deg)}
+.rh-sim-result{position:sticky;top:16px;display:grid;gap:12px;min-width:0}
+.rh-sim-hero{background:linear-gradient(135deg,var(--cis-hero-from),var(--cis-hero-to));color:#fff;border-radius:16px;padding:24px 24px 22px;box-shadow:0 12px 35px #170f2b26}
+.rh-sim-hero>span{display:block;font-size:calc(11px * var(--cis-fs,1));letter-spacing:1.6px;text-transform:uppercase;font-weight:800;color:var(--cis-hero-soft)}
+.rh-sim-hero>strong{display:block;margin:10px 0 6px;font:800 calc(clamp(30px,3vw,40px) * var(--cis-fs,1)) Manrope,'DM Sans',sans-serif;letter-spacing:-1px;color:var(--cis-hero-accent);transition:opacity .15s}
+.rh-sim-hero>strong.loading{opacity:.55}
+.rh-sim-hero>small{display:block;color:var(--cis-hero-soft);font-size:calc(12.5px * var(--cis-fs,1))}
+.rh-sim-bar{display:flex;height:9px;border-radius:999px;overflow:hidden;margin-top:16px;background:#ffffff22;gap:2px}
+.rh-sim-bar i{display:block;height:100%}
+.rh-sim-lines{margin:0;padding:6px 18px;border:1px solid var(--cis-border);border-radius:14px;background:#fff;box-shadow:0 5px 24px #170f2b0d}
+.rh-sim-lines>div{display:flex;justify-content:space-between;gap:12px;padding:11px 0;border-bottom:1px solid var(--cis-border);font-size:calc(13.5px * var(--cis-fs,1))}
+.rh-sim-lines>div:last-child{border-bottom:0}
+.rh-sim-lines dt{display:flex;align-items:center;gap:8px;color:var(--cis-text)}
+.rh-sim-lines dt i{width:9px;height:9px;border-radius:3px;display:inline-block}
+.rh-sim-lines dd{margin:0;font-variant-numeric:tabular-nums;font-weight:700;color:var(--cis-heading);white-space:nowrap}
+.rh-sim-lines .plus dd{color:var(--cis-accent-ink)}
+.rh-sim-lines .minus dd{color:#8A1C1C}
+.rh-sim-lines .sub{background:var(--cis-surface-subtle);margin:0 -18px;padding:11px 18px}
+.rh-sim-lines .total dt,.rh-sim-lines .total dd{font:800 calc(16px * var(--cis-fs,1)) Manrope,'DM Sans',sans-serif;color:var(--cis-heading)}
+.rh-sim-lines .muted{color:var(--cis-text-muted);font-weight:600;font-style:italic}
+.rh-sim-employer{display:grid;grid-template-columns:auto 1fr auto;gap:2px 10px;align-items:center;padding:14px 18px;border:1px solid var(--cis-border);border-radius:14px;background:var(--cis-surface-subtle)}
+.rh-sim-employer svg{color:var(--cis-primary)}
+.rh-sim-employer span{font-weight:700;color:var(--cis-heading)}
+.rh-sim-employer b{font-variant-numeric:tabular-nums;color:var(--cis-heading)}
+.rh-sim-employer small{grid-column:2/4;color:var(--cis-text-muted);font-size:calc(12px * var(--cis-fs,1))}
+.rh-sim-alert{display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border-radius:11px;font-size:calc(12.5px * var(--cis-fs,1));line-height:1.5}
+.rh-sim-alert svg{flex-shrink:0;margin-top:1px}
+.rh-sim-alert.bad{background:#FDECEC;color:#8A1C1C;border:1px solid #EBB3B3}
+.rh-sim-alert.warn{background:#FFF6E0;color:#6B4A00;border:1px solid #EBCF8A}
+.rh-sim-alert.info{background:var(--cis-tint);color:var(--cis-primary);border:1px solid var(--cis-border)}
+.rh-sim-foot{display:flex;gap:6px;align-items:center;margin:0;color:var(--cis-text-muted);font-size:calc(12px * var(--cis-fs,1))}
+@media(max-width:1100px){.rh-sim{grid-template-columns:minmax(0,1fr)}.rh-sim-result{position:static;order:-1}}
+@media(max-width:640px){.rh-sim-grid{grid-template-columns:minmax(0,1fr)}.rh-seg{grid-template-columns:1fr}}
+.rh-ficha-head .rh-ficha-id p{color:var(--cis-hero-soft)}
+.rh-tile b{font-size:calc(26px * var(--cis-fs,1))}
