@@ -120,7 +120,7 @@ export default function RhEmployeeProfile({token,id,onClose,onSaved}:{token:stri
   if(!visible(f))return null;
   const t=f.type??'text',v=String(value(f.k)??''),locked=f.k==='@code';
   const fid='rh-f-'+f.k.replace('@','b-');
-  const opts=f.opts??[];
+  const opts=f.k==='contract_type'&&options?.contract_types?.length?options.contract_types:f.opts??[];
   const el=f.k==='@branch_id'?<select id={fid} value={v} required disabled={!branches.length} onChange={e=>change(f.k,e.target.value)}>
     <option value="" disabled>Seleccione um balcão</option>
     {v&&!branches.some(b=>String(b.id)===v)&&<option value={v}>{data?.employee.branch_name??'Balcão'} (inactivo)</option>}

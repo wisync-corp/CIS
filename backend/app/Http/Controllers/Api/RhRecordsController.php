@@ -28,6 +28,8 @@ final class RhRecordsController extends Controller
         return response()->json([
             'branches'=>DB::table('cis_branches')->where('activo',true)->orderBy('nome')->get(['id','nome']),
             'departments'=>DB::table('cis_rh_departments')->orderBy('name')->get(['id','branch_id','name']),
+            'contract_types'=>Schema::hasTable('cis_rh_contract_types')
+                ? DB::table('cis_rh_contract_types')->where('active',true)->orderBy('name')->pluck('name') : [],
         ])->header('Cache-Control','no-store, private');
     }
 

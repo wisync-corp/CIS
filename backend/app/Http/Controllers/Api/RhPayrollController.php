@@ -168,6 +168,7 @@ final class RhPayrollController extends Controller
         }
         if ($input['regime']==='diario') {
             abort_unless(isset($data['days_worked']),422,'Indique os dias trabalhados.');
+            $input['rate']??=$configured('VALOR_DIA');
         }
         if ($data['direction']==='gross'&&$input['regime']==='mensal'&&!isset($input['days_worked'])) {
             $mode=$configured('DIAS_TRABALHADOS_MODO');

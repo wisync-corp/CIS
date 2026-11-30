@@ -1894,6 +1894,34 @@ $rpBad=$mk(['Nr do Contracto'=>'RP-002','Valor Pago'=>400,'Situação de Pagamen
 ok(status(fn()=>$CCx->creditChange(req('/x',['operacao'=>'reforco','ordem'=>$rpBad,'valor'=>'200.00','taxa'=>15],$admin),'RP-002'))===409,
     'parcial sem entrada correspondente no Extracto continua a pedir reconciliação');
 
+echo "\n== Definições de RH completas (sem escalões salariais)\n";
+(require __DIR__.'/../database/migrations/2026_11_30_190001_create_rh_contract_types.php')->up();
+$rhs=new \App\Http\Controllers\Api\RhSettingsController();
+$rhIdx=data($rhs->index(req('/x',[],$user)));
+ok(isset($rhIdx['catalogo']['FERIAS_DIAS'],$rhIdx['catalogo']['HORAS_EXTRA_ACRESCIMO'],$rhIdx['catalogo']['INSS_BASE'],$rhIdx['catalogo']['CONTRATO_REGIME_REFERENCIA'])
+    && $rhIdx['catalogo']['BASE_DIAS_MES']['used']===true && $rhIdx['catalogo']['DIAS_SEMANA']['used']===false,'catálogo traz todas as áreas e indica o que já entra na folha');
+ok(($rhIdx['vigentes']['INSS_TAXA_COLAB']['valor']??null)==='0.03','valor geral em vigor de cada parâmetro');
+$pv=fn(array $o)=>$rhs->parameter(req('/x',$o+['scope'=>'global','effective_from'=>'2026-02-01','reason'=>'Ensaio de definições'],$user));
+ok(status(fn()=>$pv(['code'=>'FALTAS_DESCONTO','value'=>'semana']))===422,'opção fora da lista é recusada');
+ok(status(fn()=>$pv(['code'=>'DIAS_SEMANA','value'=>'8']))===422,'dias por semana acima de 7 recusado');
+$pv(['code'=>'FALTAS_DESCONTO','value'=>'dia']);
+$pv(['code'=>'FALTAS_DESCONTO','value'=>'hora','effective_from'=>'2026-03-01']);
+$pv(['code'=>'FERIAS_DIAS','value'=>'30']);
+$rhHist=data($rhs->history(req('/x',[],$user)))['historico'];
+$faltas=collect($rhHist)->firstWhere(fn($h)=>$h['item']==='Desconto das faltas injustificadas'&&$h['novo']==='Descontar o valor horário');
+ok($faltas && $faltas['anterior']==='Descontar o valor diário','histórico mostra o valor anterior e o novo por extenso');
+$ctBase=['nome'=>'Prazo certo','duracao'=>'Prazo certo','regime'=>'Mensal','periodo_experimental'=>90,'motivo'=>'Lei do trabalho'];
+$ctId=data($rhs->contractType(req('/x',$ctBase,$user)))['id'];
+ok(status(fn()=>$rhs->contractType(req('/x',['nome'=>'prazo  CERTO']+$ctBase,$user)))===409,'tipo de contrato repetido é recusado');
+ok(status(fn()=>$rhs->contractType(req('/x',['duracao'=>'Vitalício']+$ctBase,$user)))===422,'duração fora da lista é recusada');
+$rhs->contractTypeState(req('/x',['activo'=>false,'motivo'=>'Já não se usa'],$user),$ctId);
+$ctList=data($rhs->contractTypes(req('/x',[],$user)));
+$ct=collect($ctList['tipos'])->firstWhere('id',$ctId);
+ok($ct && $ct['activo']===false && $ct['origem']==='definicoes' && $ct['periodo_experimental']===90,'tipos de contrato listados com estado e período experimental');
+ok(collect(data($rhs->history(req('/x',[],$user)))['historico'])->contains(fn($h)=>$h['tipo']==='Tipo de contrato'&&$h['item']==='Prazo certo'),'histórico inclui os tipos de contrato');
+$rulesNow=\App\Http\Controllers\Api\RhSettingsController::rulesFor('2026-04-01','','','');
+ok(collect($rulesNow['parametros'])->contains(fn($p)=>$p['Codigo_Parametro']==='FALTAS_DESCONTO'&&$p['Valor']==='hora'&&$p['Tipo_Valor']==='Texto'),'parâmetros novos ficam disponíveis no motor por vigência');
+
 } catch (\Throwable $e) {
     fwrite(STDERR,"ERRO NÃO ESPERADO: ".get_class($e).': '.$e->getMessage()."\n".$e->getTraceAsString()."\n");
     exit(2);
