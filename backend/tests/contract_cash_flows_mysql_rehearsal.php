@@ -1659,6 +1659,14 @@ $prh=['employee_id'=>$created,'period'=>'2026-02','days_worked'=>'30','hours_wor
     'dependents'=>0,'department'=>'ISPC'];
 $payQuote=data($rhPay->preview(req('/x',$prh,$user)));
 ok($payQuote['amounts']['gross']==='1100.00'&&$payQuote['amounts']['net']==='1067.00','folha usa a adenda vigente e os parâmetros de INSS');
+$sim=['direction'=>'gross','reference'=>$payQuote['rules']['reference'],'amount'=>'1100.00']+$prh;
+$simGross=data($rhPay->simulate(req('/x',$sim,$user)));
+$simNet=data($rhPay->simulate(req('/x',['direction'=>'net','amount'=>'1067.00']+$sim,$user)));
+$belowGross=number_format((float)$simNet['amounts']['gross']-0.01,2,'.','');
+$simBelow=data($rhPay->simulate(req('/x',['amount'=>$belowGross]+$sim,$user)));
+ok($simGross['amounts']===$payQuote['amounts']&&(float)$simNet['amounts']['net']>=1067
+    && (float)$simBelow['amounts']['net']<1067 && DB::table('cis_rh_payroll')->count()===0,
+    'simulador usa as regras da folha, encontra o bruto mínimo e não cria lançamentos');
 ok(status(fn()=>$rhPay->save(req('/x',['days_worked'=>'29','signature'=>$payQuote['signature']]+$prh,$user)))===409,'folha exige prévia actualizada');
 $payLine=data($rhPay->save(req('/x',['signature'=>$payQuote['signature']]+$prh,$user)))['id'];
 ok(status(fn()=>$rhPay->save(req('/x',['signature'=>$payQuote['signature']]+$prh,$user)))===409,'folha impede lançamento duplicado');
