@@ -76,6 +76,10 @@ Route::middleware('auth:sanctum')->group(function(){
         Route::post('irps','taxTable')->middleware('throttle:20,1');
         Route::get('calendarios','calendars')->middleware('throttle:60,1');
         Route::post('calendarios','calendar')->middleware('throttle:20,1');
+        Route::get('tipos-contrato','contractTypes')->middleware('throttle:60,1');
+        Route::post('tipos-contrato','contractType')->middleware('throttle:20,1');
+        Route::patch('tipos-contrato/{id}','contractTypeState')->whereNumber('id')->middleware('throttle:20,1');
+        Route::get('historico','history')->middleware('throttle:30,1');
     });
     Route::prefix('cis/email')->controller(\App\Http\Controllers\Api\CisMailController::class)->group(function () {
         Route::get('contas','accounts')->middleware('throttle:60,1');

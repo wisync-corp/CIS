@@ -4,6 +4,7 @@ const API=import.meta.env.VITE_API_URL||'/api';
 type RegistrationOptions={
  branches:{id:number;nome:string}[];
  departments:{id:number;branch_id:number;name:string}[];
+ contract_types?:string[];
 };
 
 export async function rhRegistrationRequest(token:string,path:string,init:RequestInit={}){

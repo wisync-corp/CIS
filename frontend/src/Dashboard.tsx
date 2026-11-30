@@ -68,7 +68,7 @@ const RH_SUBTITLES:Record<string,string>={
  'Prestações de indemnização':'Prestações previstas e registo de cada pagamento já efectuado, com o comprovativo.',
  'Folha salarial':'Processamento mensal (período de 21 a 20): abrir, gerar, conferir, finalizar e fechar.',
  'Relatórios de RH':'Comparativo salarial, mapa salarial do mês e situação das indemnizações.',
- 'Definições de RH':'Parâmetros, escalões de IRPS e feriados, com vigência e histórico.',
+ 'Definições de RH':'Jornada, remunerações, IRPS e INSS, tipos de contrato, férias e feriados, com vigência, aprovações e histórico.',
  'Integrações de RH':'Contas técnicas para outros sistemas consultarem o cadastro de RH.',
 };
 const nav:{label:string;icon:typeof Users;perm?:Perm}[]=[
