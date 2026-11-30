@@ -1900,7 +1900,9 @@ $rhs=new \App\Http\Controllers\Api\RhSettingsController();
 $rhIdx=data($rhs->index(req('/x',[],$user)));
 ok(isset($rhIdx['catalogo']['FERIAS_DIAS'],$rhIdx['catalogo']['HORAS_EXTRA_ACRESCIMO'],$rhIdx['catalogo']['INSS_BASE'],$rhIdx['catalogo']['CONTRATO_REGIME_REFERENCIA'])
     && $rhIdx['catalogo']['BASE_DIAS_MES']['used']===true && $rhIdx['catalogo']['DIAS_SEMANA']['used']===false,'catálogo traz todas as áreas e indica o que já entra na folha');
-ok(($rhIdx['vigentes']['INSS_TAXA_COLAB']['valor']??null)==='0.03','valor geral em vigor de cada parâmetro');
+$expectInss=DB::table('cis_rh_parameters')->where('code','INSS_TAXA_COLAB')->where('scope','global')->where('effective_from','<=',now('Africa/Maputo')->toDateString())
+    ->where(fn($q)=>$q->whereNull('effective_to')->orWhere('effective_to','>=',now('Africa/Maputo')->toDateString()))->orderByDesc('effective_from')->orderByDesc('id')->value('value');
+ok($expectInss!==null && ($rhIdx['vigentes']['INSS_TAXA_COLAB']['valor']??null)===$expectInss,'valor geral em vigor de cada parâmetro');
 $pv=fn(array $o)=>$rhs->parameter(req('/x',$o+['scope'=>'global','effective_from'=>'2026-02-01','reason'=>'Ensaio de definições'],$user));
 ok(status(fn()=>$pv(['code'=>'FALTAS_DESCONTO','value'=>'semana']))===422,'opção fora da lista é recusada');
 ok(status(fn()=>$pv(['code'=>'DIAS_SEMANA','value'=>'8']))===422,'dias por semana acima de 7 recusado');
