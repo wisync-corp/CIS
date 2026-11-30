@@ -1835,8 +1835,9 @@ $tdm=now($tz)->toDateString();
 $fm=$mk(['Nr do Contracto'=>'MOD-001','Nº'=>9201,'% de Juro'=>15,'Data de Inicio'=>now($tz)->subDays(40)->toDateString(),'Data de Cobrança'=>now($tz)->subDays(10)->toDateString()]);
 $mp=fn(array $x=[],?User $u=null)=>data($CCx->preview(req('/x',['data_pagamento'=>$tdm,'cobrar_multa'=>false]+$x,$u??$admin),'MOD-001',$fm));
 $cmp=collect($mp()['comparacao'])->keyBy('modelo');
-ok(abs($cmp['contrato']['total']-1150)<0.01 && abs($cmp['fixo']['total']-1150)<0.01 && abs($cmp['variavel']['total']-7000)<0.01 && abs($cmp['composto']['total']-1322.5)<0.01,
-  'comparação a 15%: contrato 1 150 · fixo 1 150 · variável 15%×40 dias = 7 000 · composto 2 meses = 1 322,50');
+ok(abs($cmp['contrato']['total']-1150)<0.01 && abs($cmp['fixo']['total']-1150)<0.01 && abs($cmp['variavel']['total']-1200)<0.01 && abs($cmp['composto']['total']-1322.5)<0.01
+  && abs($cmp['variavel']['taxa']-0.5)<0.0001 && $cmp['variavel']['unidade']==='% ao dia',
+  'comparação com taxas equivalentes: contrato 1 150 · fixo 15% 1 150 · variável 0,5%/dia × 40 = 1 200 · composto 15%/mês × 2 = 1 322,50');
 $m1=$mp(['modelo'=>'variavel','taxa_modelo'=>'1']);
 ok(abs($m1['total']-1400)<0.01 && $m1['modelo']['modelo']==='variavel' && $m1['pode_mudar_modelo']===true,'simular variável a 1%/dia: 1 000 + 400 = 1 400');
 ok(abs($mp(['modelo'=>'variavel','taxa_modelo'=>'0,5'])['total']-1200)<0.01,'taxa com vírgula aceite (variável 0,5%/dia: 1 200)');

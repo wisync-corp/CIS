@@ -175,7 +175,7 @@ final class ContractCollectionController extends Controller
     {
         $principalC=max(0,$baseC-$interestC);
         abort_unless($principalC>0,409,'Prestação sem capital para simular outro modelo.');
-        $rate=isset($m['taxa'])&&$m['taxa']!==null&&$m['taxa']!==''?(float)$m['taxa']:(float)$row->{'% de Juro'};
+        $rate=isset($m['taxa'])&&$m['taxa']!==null&&$m['taxa']!==''?(float)$m['taxa']:self::defaultModelRate($row,$m['modelo']);
         abort_if($rate<0||$rate>100,422,'Taxa do modelo inválida.');
         $mp=(string)($row->{'M. Pagamento'}??'');
         $weekly=stripos($mp,'seman')!==false;
@@ -192,16 +192,36 @@ final class ContractCollectionController extends Controller
         $newInterestC=$whole?LegacyContractPricing::upwards($raw/100)*100:(int)round($raw);
         $fineC=$multa&&$delay>0?($whole?LegacyContractPricing::upwards($newInterestC/100*$fineRate/100)*100:(int)round($newInterestC*$fineRate/100)):0;
         $t=rtrim(rtrim(number_format($rate,4,',',''),'0'),',');
+        $cap=self::mt($principalC);
         $desc=match($m['modelo']) {
-            'fixo'=>"juro fixo de {$t}% sobre ".CashAccountLedger::amount($principalC).' MT',
-            'variavel'=>"{$t}% ao dia × {$days} dia(s) sobre ".CashAccountLedger::amount($principalC).' MT',
-            'composto'=>"{$t}% ao mês composto × {$periods} mês(es) sobre ".CashAccountLedger::amount($principalC).' MT',
+            'fixo'=>"{$t}% por período sobre {$cap}",
+            'variavel'=>"{$t}% ao dia × {$days} ".($days===1?'dia':'dias')." sobre {$cap}",
+            'composto'=>"{$t}% ao mês, composto em {$periods} ".($periods===1?'mês':'meses')." sobre {$cap}",
         };
         return [$newInterestC,$principalC+$newInterestC,$fineC,[
-            'modelo'=>$m['modelo'],'rotulo'=>self::MODELS[$m['modelo']],'taxa'=>$rate,'dias'=>$days,'periodos'=>$periods,
+            'modelo'=>$m['modelo'],'rotulo'=>self::MODELS[$m['modelo']],'taxa'=>$rate,'unidade'=>self::MODEL_UNITS[$m['modelo']],'dias'=>$days,'periodos'=>$periods,
             'capital'=>(float)CashAccountLedger::amount($principalC),'descricao'=>$desc,
             'contratual'=>['juros'=>(float)CashAccountLedger::amount($interestC),'valor'=>(float)CashAccountLedger::amount($baseC)],
         ]];
+    }
+
+    public const MODEL_UNITS=['contrato'=>'','fixo'=>'% por período','variavel'=>'% ao dia','composto'=>'% ao mês'];
+
+    /**
+     * Taxa por omissão de cada modelo, equivalente à do contrato (30 dias = 1 período):
+     * contrato variável (taxa ao dia) → fixo/composto = taxa × 30; contrato fixo/composto (taxa ao período) → variável = taxa ÷ 30.
+     */
+    private static function defaultModelRate(object $row,string $model): float
+    {
+        $r=(float)$row->{'% de Juro'};
+        $daily=in_array(trim((string)$row->{'Tipo de Juro'}),['Variável','Variavel'],true);
+        $v=$model==='variavel'?($daily?$r:$r/30):($daily?$r*30:$r);
+        return round($v,4);
+    }
+
+    private static function mt(int $cents): string
+    {
+        return number_format($cents/100,2,',',"\u{00A0}")."\u{00A0}MT";
     }
 
     private static function modelRules(): array
@@ -285,8 +305,10 @@ final class ContractCollectionController extends Controller
         foreach (array_keys(self::MODELS) as $mid) {
             try {
                 $c=$this->quote($row,$data['data_pagamento'],(bool)$data['cobrar_multa'],$data['mora']??null,$request->user(),0,
-                    $mid==='contrato'?null:['modelo'=>$mid,'taxa'=>$data['taxa_modelo']??null]);
+                    $mid==='contrato'?null:['modelo'=>$mid,'taxa'=>($data['modelo']??null)===$mid?($data['taxa_modelo']??null):null]);
                 $q['comparacao'][]=['modelo'=>$mid,'rotulo'=>self::MODELS[$mid],'juros'=>$c['juros'],'multa'=>$c['multa'],'total'=>$c['total'],
+                    'taxa'=>$mid==='contrato'?(float)$row->{'% de Juro'}:(float)($c['modelo']['taxa']??0),'unidade'=>self::MODEL_UNITS[$mid],
+                    'taxa_sugerida'=>$mid==='contrato'?null:self::defaultModelRate($row,$mid),
                     'descricao'=>$c['modelo']['descricao']??'Cálculo contratual'];
             } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) { /* modelo não aplicável a esta prestação */ }
         }

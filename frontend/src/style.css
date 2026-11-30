@@ -2391,3 +2391,23 @@ button.cis-black-strip:hover{border-color:#C9C2DA;box-shadow:0 4px 14px rgba(31,
 .cis-model-opts input{height:38px;border:1.5px solid #E4E0EE;border-radius:9px;padding:0 10px;font:inherit;font-weight:400}
 .cis-model-opts small{font-weight:400;color:var(--cis-muted,#5b6472)}
 .cis-model-lock{margin:0;align-self:center;color:#B54708;font-size:calc(12.5px * var(--cis-fs))}
+/* Modelo de cálculo — revisão visual */
+.cis-model{padding:16px}
+.cis-model-head h4{margin:0 0 4px;font-size:calc(15px * var(--cis-fs))}
+.cis-model-head p{margin:0 0 12px;color:var(--cis-muted,#5b6472);font-size:calc(13px * var(--cis-fs))}
+.cis-model-grid{grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px}
+.cis-model-grid button{display:grid;grid-template-columns:1fr auto;grid-template-areas:'name badge' 'value value' 'desc desc' 'parts parts';align-items:center;gap:4px 8px;padding:12px 14px;min-height:118px}
+.cis-model-grid button .name{grid-area:name;font-weight:700;font-size:calc(13px * var(--cis-fs));line-height:1.25}
+.cis-model-grid button .badge{grid-area:badge;font-style:normal;white-space:nowrap;font-size:calc(10.5px * var(--cis-fs));font-weight:700;padding:2px 8px;border-radius:99px;background:#EEF1F5;color:var(--cis-heading)}
+.cis-model-grid button .badge.up{background:#FEF0EE;color:#B42318}
+.cis-model-grid button .badge.down{background:#ECFDF3;color:#067647}
+.cis-model-grid button strong{grid-area:value;font-size:calc(19px * var(--cis-fs));white-space:nowrap}
+.cis-model-grid button small{grid-area:desc;line-height:1.35}
+.cis-model-grid button small.parts{grid-area:parts;color:var(--cis-heading);opacity:.75}
+.cis-model-grid button.base{background:#F7F6FA}
+.cis-model-rate{display:flex;align-items:center;gap:6px}
+.cis-model-rate input{width:120px}
+.cis-model-rate i{font-style:normal;font-weight:700}
+.cis-model-tag{font-style:normal;font-size:calc(11px * var(--cis-fs));font-weight:700;padding:2px 8px;border-radius:99px;background:color-mix(in srgb,var(--cis-primary) 12%,#fff);color:var(--cis-primary);margin-left:6px;vertical-align:middle}
+.cis-model-diff dd span{font-size:calc(11.5px * var(--cis-fs));font-weight:700;margin-left:6px}
+.cis-model-diff dd span.up{color:#B42318}.cis-model-diff dd span.down{color:#067647}
