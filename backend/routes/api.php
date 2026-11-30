@@ -54,6 +54,8 @@ Route::middleware('auth:sanctum')->group(function(){
     Route::prefix('cis/rh/registos')->controller(\App\Http\Controllers\Api\RhRecordsController::class)->group(function () {
         Route::get('/','index')->middleware('throttle:90,1');
         Route::get('origens','parents')->middleware('throttle:60,1');
+        Route::get('cadastro/opcoes','registrationOptions')->middleware('throttle:60,1');
+        Route::post('cadastro/departamentos','createDepartment')->middleware('throttle:20,1');
         Route::post('colaboradores','employee')->middleware('throttle:20,1');
         Route::get('colaboradores/{id}/ficha','employeeProfile')->whereNumber('id')->middleware('throttle:60,1');
         Route::put('colaboradores/{id}/ficha','updateEmployee')->whereNumber('id')->middleware('throttle:20,1');
