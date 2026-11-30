@@ -1667,6 +1667,10 @@ $simBelow=data($rhPay->simulate(req('/x',['amount'=>$belowGross]+$sim,$user)));
 ok($simGross['amounts']===$payQuote['amounts']&&(float)$simNet['amounts']['net']>=1067
     && (float)$simBelow['amounts']['net']<1067 && DB::table('cis_rh_payroll')->count()===0,
     'simulador usa as regras da folha, encontra o bruto mínimo e não cria lançamentos');
+$dailySim=data($rhPay->simulate(req('/x',['regime'=>'diario','days_worked'=>'10','amount'=>'100.00','unjustified_absences'=>'1']+$sim,$user)));
+ok($dailySim['amounts']['gross']==='1000.00'&&(float)$dailySim['amounts']['absence_deduction']>0,
+    'simulador calcula remuneração diária e aplica faltas com o motor da folha');
+
 ok(status(fn()=>$rhPay->save(req('/x',['days_worked'=>'29','signature'=>$payQuote['signature']]+$prh,$user)))===409,'folha exige prévia actualizada');
 $payLine=data($rhPay->save(req('/x',['signature'=>$payQuote['signature']]+$prh,$user)))['id'];
 ok(status(fn()=>$rhPay->save(req('/x',['signature'=>$payQuote['signature']]+$prh,$user)))===409,'folha impede lançamento duplicado');
@@ -1845,6 +1849,11 @@ ok(status(fn()=>$rhRecords->updateEmployee(req('/x',$changeProfile,$user),$ce))=
 $moved=data($rhRecords->employeeProfile(req('/x',[],$user),$ce));
 ok($moved['employee']['code']==='001'&&(int)$moved['employee']['branch_id']===$mat&&$moved['employee']['department_id']===null,
     'transferência de balcão mantém o código e limpa o departamento anterior');
+$branchCode=DB::table('cis_branches')->where('id',$mat)->value('codigo');
+$rh->parameter(req('/x',['code'=>'VALOR_HORA','scope'=>'empresa','company'=>$branchCode,'value'=>'50']+$rhParam,$user));
+$hourSim=data($rhPay->simulate(req('/x',['regime'=>'hora','branch_id'=>$mat,'hours_worked'=>'16','amount'=>null]+$sim,$user)));
+ok($hourSim['amounts']['gross']==='800.00','simulador aplica valor por hora vigente do balcão');
+
 
 echo "== Mora contratual: escolher outro tratamento, base capital / juros / prestação\n";
 $tdl=now($tz)->toDateString();
