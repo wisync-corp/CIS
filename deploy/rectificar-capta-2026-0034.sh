@@ -64,7 +64,7 @@ try {
             843 => ['Capital' => 5000, 'Amortização' => 5000, '% de Juro' => 25,
                 'Valor de Juros' => '1250.00', 'Valor a Pagar' => '6250.00'],
             862 => ['Capital' => 3750, 'Amortização' => 3750, '% de Juro' => 5,
-                'Valor de Juros' => '187.50', 'Valor a Pagar' => '3937.50'],
+                'Valor de Juros' => '187.50', 'Valor a Pagar' => '3937.50', 'Valor Pago' => '0.00'],
         ];
         $matches = static function (object $row, array $values) use ($cents): bool {
             foreach ($values as $column => $value) {
@@ -91,7 +91,7 @@ try {
             843 => ['Capital' => [3500], 'Valor Pago' => [2500], 'Valor de Juros' => [875],
                 'Valor a Pagar' => [4375, 2500], 'Valor de Multa' => [0]],
             862 => ['Valor de Juros' => [468.75], 'Valor a Pagar' => [2343.75],
-                'Valor Pago' => [0], 'Valor de Multa' => [0]],
+                'Valor Pago' => [0, 2343.75], 'Valor de Multa' => [0]],
         ];
         $differences = [];
         foreach ($checks as $order => $fields) {
