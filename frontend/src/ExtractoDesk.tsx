@@ -7,7 +7,7 @@ import {createPortal} from 'react-dom';
 import {Search,Download,Printer,FileText,X,AlertCircle,Info,MessageSquare,Phone,ChevronLeft,ChevronRight,ArrowUpRight,ArrowDownRight,Wallet,CalendarDays,ShieldCheck,SlidersHorizontal,ChevronDown,ChevronUp,ArrowDownUp} from 'lucide-react';
 import type {ExtractoPreset} from './Overview';
 import MessageCenter,{type MessagePreset} from './MessageCenter';
-import {documentPdf,fileName} from './docImage';
+import {documentPdf,fileName,type PdfLayout} from './docImage';
 import {pushToast} from './waBridge';
 import {situacaoContrato} from './glossario';
 
@@ -111,6 +111,9 @@ export default function ExtractoDesk({token,role,preset,onClearPreset,onOpenCont
  const [info,setInfo]=useState<Informacao|null>(null);const [infoBusy,setInfoBusy]=useState('');const [infoError,setInfoError]=useState('');
  const [msgContract,setMsgContract]=useState<string|null>(null);
  const evidenceRef=useRef<HTMLElement>(null);
+ const geralRef=useRef<HTMLElement>(null);
+ const [pdfLayout,setPdfLayout]=useState<PdfLayout>('paginated');
+ const [pdfBusy,setPdfBusy]=useState(false);
  const [msgPreset,setMsgPreset]=useState<MessagePreset|null>(null),[sendBusy,setSendBusy]=useState(false);const [geralDoc,setGeralDoc]=useState<GeralEvidence|null>(null);const [evidenceBusy,setEvidenceBusy]=useState(false);
  const headers={Authorization:'Bearer '+token,Accept:'application/json'};
  const suggestTimer=useRef<number|undefined>(undefined);
@@ -199,7 +202,7 @@ export default function ExtractoDesk({token,role,preset,onClearPreset,onOpenCont
   if(!k){pushToast('erro','O extracto não tem contratos: não há para quem enviar.');return;}
   setSendBusy(true);
   try{
-   const dataUrl=await documentPdf(el,'Extracto '+evidence.cliente.nome);
+   const dataUrl=await documentPdf(el,'Extracto '+evidence.cliente.nome,pdfLayout);
    const periodo=evidence.periodo.inicio||evidence.periodo.fim?`${dt(evidence.periodo.inicio)} a ${dt(evidence.periodo.fim)}`:'todo o histórico';
    setMsgPreset({
     anexo:{name:fileName('Extracto '+evidence.cliente.nome+' '+evidence.emitido_em.slice(0,10)),type:'application/pdf',dataUrl},
@@ -210,6 +213,29 @@ export default function ExtractoDesk({token,role,preset,onClearPreset,onOpenCont
    setMsgContract(k.contrato);
   }catch(e){pushToast('erro',e instanceof Error?e.message:'Não foi possível preparar o PDF do extracto.');}
   finally{setSendBusy(false);}
+ }
+
+ const pdfFormat=<label className="cis-evidence-format">Formato do PDF
+  <select value={pdfLayout} disabled={sendBusy||pdfBusy} onChange={e=>setPdfLayout(e.target.value==='continuous'?'continuous':'paginated')}>
+   <option value="paginated">Paginado (A4)</option><option value="continuous">Página única</option>
+  </select>
+ </label>;
+
+ async function saveEvidencePdf(){
+  if(pdfBusy)return;
+  if(pdfLayout==='paginated'){printEvidence();return;}
+  const el=geralDoc?geralRef.current:evidenceRef.current;
+  const doc=geralDoc??evidence;
+  if(!el||!doc)return;
+  const title=(geralDoc?'Extracto geral':'Extracto '+evidence?.cliente.nome)+' '+doc.emitido_em.slice(0,10);
+  setPdfBusy(true);
+  try{
+   const link=document.createElement('a');
+   link.href=await documentPdf(el,title,pdfLayout);
+   link.download=fileName(title);
+   link.click();
+  }catch(e){pushToast('erro',e instanceof Error?e.message:'Não foi possível guardar o PDF.');}
+  finally{setPdfBusy(false);}
  }
 
  function printEvidence(){
@@ -311,8 +337,8 @@ export default function ExtractoDesk({token,role,preset,onClearPreset,onOpenCont
   </section>
 
   {evidence&&createPortal(<div className="cis-evidence-overlay" role="dialog" aria-modal="true" aria-label="Extracto de conta">
-   <div className="cis-evidence-bar"><b>Pré-visualização do extracto do mutuário</b><span>Use «Imprimir / Guardar PDF» e escolha «Guardar como PDF» para enviar ao mutuário.</span>
-    <button type="button" className="primary" onClick={printEvidence}><Printer size={15}/> Imprimir / Guardar PDF</button>
+   <div className="cis-evidence-bar"><b>Pré-visualização do extracto do mutuário</b>{pdfFormat}
+    <button type="button" className="primary" disabled={pdfBusy} onClick={()=>void saveEvidencePdf()}><Printer size={15}/> {pdfBusy?'A preparar…':pdfLayout==='paginated'?'Imprimir / Guardar PDF':'Descarregar PDF'}</button>
     {can('mensagens')&&<button type="button" className="cis-receipt-send-btn" disabled={sendBusy} onClick={()=>void sendEvidence()}><MessageSquare size={15}/> {sendBusy?'A preparar…':'Enviar ao mutuário'}</button>}
     <button type="button" onClick={()=>setEvidence(null)} aria-label="Fechar"><X size={16}/></button></div>
    <article ref={evidenceRef} className="cis-evidence">
@@ -378,10 +404,10 @@ export default function ExtractoDesk({token,role,preset,onClearPreset,onOpenCont
   </div>,document.body)}
 
   {geralDoc&&createPortal(<div className="cis-evidence-overlay" role="dialog" aria-modal="true" aria-label="Extracto geral">
-   <div className="cis-evidence-bar"><b>Pré-visualização do extracto geral</b><span>{geralDoc.total_linhas} movimento(s) com os filtros actuais. Use «Imprimir / Guardar PDF».</span>
-    <button type="button" className="primary" onClick={printEvidence}><Printer size={15}/> Imprimir / Guardar PDF</button>
+   <div className="cis-evidence-bar"><b>Pré-visualização do extracto geral</b>{pdfFormat}
+    <button type="button" className="primary" disabled={pdfBusy} onClick={()=>void saveEvidencePdf()}><Printer size={15}/> {pdfBusy?'A preparar…':pdfLayout==='paginated'?'Imprimir / Guardar PDF':'Descarregar PDF'}</button>
     <button type="button" onClick={()=>setGeralDoc(null)} aria-label="Fechar"><X size={16}/></button></div>
-   <article className="cis-evidence">
+   <article ref={geralRef} className="cis-evidence">
     <header><CompanyBrand company={company}/><div><h1>{geralDoc.titulo}</h1><p>Emitido em {dt(geralDoc.emitido_em.slice(0,10))} às {geralDoc.emitido_em.slice(11)}{geralDoc.emitido_por?` por ${geralDoc.emitido_por}`:''}</p>
      <p>Período: {geralDoc.filtros.inicio||geralDoc.filtros.fim?`${dt(geralDoc.filtros.inicio)} a ${dt(geralDoc.filtros.fim)}`:'todo o histórico'}</p></div></header>
     <section className="cis-evidence-client"><h2>Filtros</h2><dl>
