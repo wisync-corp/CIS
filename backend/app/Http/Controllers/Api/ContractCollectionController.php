@@ -799,7 +799,8 @@ final class ContractCollectionController extends Controller
             ...\App\Services\LateCharge::rules(),
             'valor_recebido'=>['nullable','string','max:20'],
             'periodo_referencia'=>['required_if:operacao,capitalizar','nullable','integer','in:15,30'],
-            'taxa_informada'=>['nullable','numeric','gt:0','max:100','regex:/^\d{1,3}(?:\.\d{1,4})?$/'],
+            // 0% é permitido (nova prestação sem juros); a capitalização continua a exigir taxa positiva.
+            'taxa_informada'=>['nullable','numeric','min:0','max:100','regex:/^\d{1,3}(?:\.\d{1,4})?$/'],
             'tratamento_juros'=>['required_if:operacao,prorrogar_15_30','nullable','in:manter,recalcular'],
             'data_inicio'=>['nullable','date_format:Y-m-d'],
         ]);

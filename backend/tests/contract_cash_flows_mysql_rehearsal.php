@@ -833,6 +833,8 @@ ok($pp['taxa_editavel']===true && $pp['valor']===null && ($pp['taxa_tabela']===n
 $pq=$opv(['operacao'=>'parcial','taxa_informada'=>'15','data_pagamento'=>$todayD,'valor_recebido'=>'200'],'OP-0001',$oA);
 ok($pq['nova_prestacao']['capital']==='950.50' && $pq['nova_prestacao']['juros']==='142.58' && $pq['nova_prestacao']['valor_a_pagar']==='1093.08'
     && $pq['amortizacao']==='49.50' && $pq['juros_cobertos']==='150.50','parcial: 200 = juros 150,50 + capital 49,50; nova prestação 950,50 + 142,58 = 1093,08');
+$pz=$opv(['operacao'=>'parcial','taxa_informada'=>'0','data_pagamento'=>$todayD,'valor_recebido'=>'200'],'OP-0001',$oA);
+ok($pz['nova_prestacao']['capital']==='950.50' && $pz['nova_prestacao']['juros']==='0.00' && $pz['nova_prestacao']['valor_a_pagar']==='950.50','parcial: taxa 0% deixa a nova prestação sem juros');
 $pa=$op(['operacao'=>'parcial','taxa_informada'=>'15','data_pagamento'=>$todayD,'valor_recebido'=>'200','conta_id'=>$banco,'referencia'=>'REF-PA1','idempotency_key'=>'a0000000-0000-4000-8000-000000000002'],'OP-0001',$oA);
 $rA=$db->table('Contractos')->where('Ordem',$oA)->first();
 $nA=$db->table('Contractos')->where('Ordem',(int)$pa['nova_ordem'])->first();

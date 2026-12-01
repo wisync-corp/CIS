@@ -108,7 +108,8 @@ export default function CollectionsDesk({token,embeddedContract,embeddedProfile,
  // A taxa da nova prestação continua visível enquanto se recalcula (antes desaparecia ao alterar a percentagem).
  const [rateEditable,setRateEditable]=useState(false);
  useEffect(()=>{setCapitalRate('');setCapitalRateTouched(false);},[mode,ord,selected]);
- const rateValid=(v:string)=>/^\d{1,3}([.,]\d{1,4})?$/.test(v.trim())&&Number(v.trim().replace(',','.'))>0&&Number(v.trim().replace(',','.'))<=100;
+ // No pagamento parcial a nova prestação pode ficar sem juros (0%); na capitalização a taxa tem de ser positiva.
+ const rateValid=(v:string)=>/^\d{1,3}([.,]\d{1,4})?$/.test(v.trim())&&Number(v.trim().replace(',','.'))>=(mode==='parcial'?0:0.0001)&&Number(v.trim().replace(',','.'))<=100;
  const [interestChoice,setInterestChoice]=useState('');
  const [accountId,setAccountId]=useState('');
  const [channel,setChannel]=useState('');
@@ -527,14 +528,14 @@ export default function CollectionsDesk({token,embeddedContract,embeddedProfile,
           {capitalRateTouched&&scenarioQuote?.taxa_tabela!=null&&String(scenarioQuote.taxa_tabela)!==capitalRate.replace(',','.')&&<button type="button" onClick={()=>{setCapitalRate(String(scenarioQuote.taxa_tabela));setCapitalRateTouched(false);}}>Repor taxa da tabela ({String(scenarioQuote.taxa_tabela)}%)</button>}</span>
          <small>{scenarioQuote?.taxa_tabela!=null?<>Tabela de preços: <b>{String(scenarioQuote.taxa_tabela)}%</b>{Array.isArray(scenarioQuote.faixa)?<> na faixa {(scenarioQuote.faixa as string[]).map(v=>fmt(v)).join(' – ')}</>:null}. Pode cobrar outra taxa.</>:scenarioQuote?.resultado==='sem_taxa'?'Sem faixa na tabela de preços para o novo capital: indique a taxa a cobrar.':'A taxa vem da tabela de preços; pode alterá-la.'}
           {scenarioQuote?.juros_novos!=null&&<> Juros a cobrar: <b>{fmt(String(scenarioQuote.juros_novos))}</b> · Nova prestação: <b>{fmt(String(scenarioQuote.valor_a_pagar??scenarioQuote.prestacao_nova))}</b>.</>}</small>
-         {capitalRateTouched&&!rateValid(capitalRate)&&<small className="cis-collections-field-error">Taxa entre 0 e 100%, até 4 casas decimais.</small>}
+         {capitalRateTouched&&!rateValid(capitalRate)&&<small className="cis-collections-field-error">{capitalRate.trim()===''?'Indique a taxa (use 0 para a nova prestação ficar sem juros).':(mode as Mode)==='parcial'?'Taxa de 0 a 100%, até 4 casas decimais.':'Taxa maior que 0 e até 100%, até 4 casas decimais.'}</small>}
         </label>}
         {flowReceived&&mode==='parcial'&&<label>Valor efectivamente recebido (MT)<input inputMode="decimal" type="text" value={paymentAmount} onChange={e=>{setPaymentAmount(e.target.value);setScenarioQuote(null);}} placeholder="0.00"/><small>Os juros são cobertos primeiro; o valor tem de ser inferior ao saldo da prestação. Para pagar tudo use a liquidação.</small></label>}
         {flowReceived&&mode==='parcial'&&rateEditable&&<label>Juros da nova prestação (taxa por período) <span className="cis-collections-required">{capitalRateTouched&&scenarioQuote?.taxa_alterada?'Taxa alterada':'Taxa da tabela'}</span>
          <span className="cis-collections-rate"><input inputMode="decimal" type="text" value={capitalRate} aria-invalid={capitalRateTouched&&!rateValid(capitalRate)} onChange={e=>{setCapitalRate(e.target.value);setCapitalRateTouched(true);}}/><em>%</em>
           {capitalRateTouched&&scenarioQuote?.taxa_tabela!=null&&String(scenarioQuote.taxa_tabela)!==capitalRate.replace(',','.')&&<button type="button" onClick={()=>{setCapitalRate(String(scenarioQuote.taxa_tabela));setCapitalRateTouched(false);}}>Repor taxa da tabela ({String(scenarioQuote.taxa_tabela)}%)</button>}</span>
          <small>{scenarioQuote?(scenarioQuote.taxa_tabela!=null?<>Tabela de preços: <b>{String(scenarioQuote.taxa_tabela)}%</b>. </>:'Sem faixa na tabela de preços: é usada a taxa do contrato. '):null}Aplica-se ao capital que fica em dívida. Nova prestação: <b>{scenarioBusy?'a recalcular…':scenarioQuote?fmt(scenarioQuote.proximo_valor):'—'}</b>.</small>
-         {capitalRateTouched&&!rateValid(capitalRate)&&<small className="cis-collections-field-error">Taxa entre 0 e 100%, até 4 casas decimais.</small>}
+         {capitalRateTouched&&!rateValid(capitalRate)&&<small className="cis-collections-field-error">{capitalRate.trim()===''?'Indique a taxa (use 0 para a nova prestação ficar sem juros).':(mode as Mode)==='parcial'?'Taxa de 0 a 100%, até 4 casas decimais.':'Taxa maior que 0 e até 100%, até 4 casas decimais.'}</small>}
         </label>}
         {flowReceived&&mode==='parcial'&&<label>Data de início da nova prestação<input type="date" value={renewStart} onChange={e=>{setRenewStart(e.target.value);setScenarioQuote(null);setConfirmReceipt(false);}}/><small>Por defeito começa no vencimento actual ({date(selectedInstallment?.['Data de Cobrança'])}) ou, se este já passou, na data do pagamento; o vencimento é calculado: início + {currentTerm||'o mesmo prazo'}.</small></label>}
         {flowReceived&&mode==='parcial'&&scenarioQuote&&(scenarioQuote as Record<string,unknown>).taxa_editavel===false&&<p className="cis-collections-mode-hint">Juros já fixados no primeiro pagamento parcial: {fmt(scenarioQuote.juros)}. Próximo valor a pagar: <b>{fmt(scenarioQuote.proximo_valor)}</b>.</p>}
