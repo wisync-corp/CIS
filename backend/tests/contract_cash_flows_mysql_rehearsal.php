@@ -120,7 +120,7 @@ $row=function(array $o) use ($db,$tz){ $attrs=$o+[
 };
 $hist=$row([]);                                     // histórico, fixo, em dia
 $late=$row(['Nr do Contracto'=>'C-0101','Nº'=>101,'Tipo de Juro'=>'Variável','Capital'=>2000,'Quantia Creditada'=>2000,
-    '% de Juro'=>1,'Data de Inicio'=>now($tz)->subDays(40)->toDateString(),'Data de Cobrança'=>now($tz)->subDays(5)->toDateString(),
+    '% de Juro'=>1,'Data de Inicio'=>now($tz)->subDays(45)->toDateString(),'Data de Cobrança'=>now($tz)->subDays(5)->toDateString(),
     'Estado'=>'Pagamento Atrasado','Valor a Pagar'=>2600,'Valor de Juros'=>600,'Valor Pago'=>2600]);
 $dupe=$row(['Nr do Contracto'=>'C-0102','Nº'=>102]);
 $db->table('Extracto')->insert(['Contracto'=>'C-0102','Cliente'=>'x','Parcela'=>'1','Data da Operação'=>'2025-01-01',
@@ -163,7 +163,7 @@ ok($snap()===$s,'nenhuma alteração nas tentativas recusadas');
 
 echo "== Contrato histórico atrasado, juro variável, com multa\n";
 $q=data($col->preview(req('/x',['data_pagamento'=>$today,'cobrar_multa'=>true],$user),'C-0101',$late));
-// capital 2000 × 1% × 40 dias = 800; base 2800; multa 10% de 800 = 80; total 2880
+// capital 2000 × 1% × 40 dias (do início ao vencimento) = 800; base 2800; multa 10% de 800 = 80; total 2880
 ok($q['total_texto']==='2880.00' && $q['dias_atraso']===5 && $q['estado']==='Pago em Atraso','variável: 2000×1%×40d=800 + multa 80 = 2880.00');
 $r=data($col->collect(req('/x',['cobrar_multa'=>true,'mora'=>['tipo'=>'legado'],'valor_recebido'=>'2880.00','conta_id'=>$banco,
     'idempotency_key'=>'44444444-4444-4444-8444-444444444444']+$pay,$user),'C-0101',$late));
@@ -1591,12 +1591,12 @@ $ev=$mk(['Nr do Contracto'=>'VAR-001','Nº'=>9101,'Tipo de Juro'=>'Variável','%
 $pvq=data($CCx->preview(req('/x',['data_pagamento'=>$tdv,'cobrar_multa'=>false],$admin),'VAR-001',$ev));
 $xq=tap(Request::create('/x','GET',['contrato'=>'VAR-001','mes'=>'todos','ano'=>'todos','base'=>'cobranca']),fn($r)=>$r->setUserResolver(static fn()=>$admin));
 $xv=collect(data((new \App\Http\Controllers\Api\ExtractoController())->clientes($xq))['linhas'])->first();
-ok(abs((float)$xv['juros']-13200)<0.01 && abs((float)$pvq['juros']-13200)<0.01,'juro variável a 1%/dia: 22 000 × 1% × 60 dias = 13 200 no Extracto e na cobrança (gravado: 10 780)');
-ok(abs((float)$xv['valor']-35200)<0.01 && ($xv['juros_variavel']['dias']??0)===60,'valor em dívida no Extracto = 22 000 + 13 200 = 35 200, com os dias indicados');
+ok(abs((float)$xv['juros']-10780)<0.01 && abs((float)$pvq['juros']-10780)<0.01,'juro variável a 1%/dia até ao vencimento: 22 000 × 1% × 49 dias = 10 780 no Extracto e na cobrança (igual ao contrato)');
+ok(abs((float)$xv['valor']-32780)<0.01 && ($xv['juros_variavel']['dias']??0)===49,'valor em dívida no Extracto = 22 000 + 10 780 = 32 780 (como no contrato), com os dias indicados');
 $ovv=data((new \App\Http\Controllers\Api\OverviewController())(tap(Request::create('/x','GET',[]),fn($r)=>$r->setUserResolver(static fn()=>$admin))));
 DB::connection('mysql_legacy')->table('Contractos')->where('Nr do Contracto','VAR-001')->update(['Estado'=>'Cancelado']);
 $ovw=data((new \App\Http\Controllers\Api\OverviewController())(tap(Request::create('/x','GET',[]),fn($r)=>$r->setUserResolver(static fn()=>$admin))));
-ok(abs(((float)$ovv['carteira']['valor_a_receber']-(float)$ovw['carteira']['valor_a_receber'])-35200)<0.01,'Visão geral: a receber conta o juro variável à data (35 200)');
+ok(abs(((float)$ovv['carteira']['valor_a_receber']-(float)$ovw['carteira']['valor_a_receber'])-32780)<0.01,'Visão geral: a receber conta o juro variável até ao vencimento (32 780)');
 
 echo "\nDefinições de RH no MySQL\n";
 (require __DIR__.'/../database/migrations/2026_11_27_060001_create_rh_rules.php')->up();
