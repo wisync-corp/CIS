@@ -93,6 +93,8 @@ try {
             && $cents($rows[862]->{'Valor Pago'}) === 0
             && $cents($rows[843]->{'Valor de Multa'}) === 0
             && $cents($rows[862]->{'Valor de Multa'}) === 0
+            && trim((string) ($rows[862]->{'Estratégia de Cálculo'} ?? '')) === ''
+            && !str_starts_with(mb_strtolower(trim((string) $rows[862]->{'Tipo de Juro'})), 'vari')
             && empty($rows[862]->{'Data de Pagamento'})
             && substr((string) $rows[862]->{'Data de Cobrança'}, 0, 10) === '2026-12-09',
             'As prestações já não apresentam os valores esperados. Alteração cancelada.');
