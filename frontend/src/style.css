@@ -2378,3 +2378,20 @@ button.cis-black-strip:hover{border-color:#C9C2DA;box-shadow:0 4px 14px rgba(31,
 /* Telemóvel: a barra do topo não pode ser mais larga do que o ecrã */
 @media(max-width:750px){.cis-top .cis-env{display:none}.cis-top .cis-breadcrumb{min-width:0;overflow:hidden}.cis-top .cis-breadcrumb strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cis-top-right{flex-shrink:0;gap:8px}}
 .cis-late-up{color:#B42318}.cis-late-down{color:#067647}
+
+/* Extracto: no ecrã cada tabela tem altura fixa e scroll próprio (cabeçalho fixo);
+   no PDF/impressão mostram-se todas as linhas e a tabela continua na página seguinte com o cabeçalho repetido. */
+.cis-evidence-tbl{max-height:360px;overflow:auto;border:1px solid #e4e7ec;border-radius:8px}
+.cis-evidence-tbl thead th{position:sticky;top:0;z-index:1}
+.cis-evidence-tbl table{margin:0}
+.cis-doc-capture .cis-evidence-tbl{max-height:none;overflow:visible;border:0;border-radius:0}
+.cis-doc-capture .cis-evidence-tbl thead th{position:static}
+.cis-evidence.cis-doc-capture{padding:26px 30px;border-radius:0;font-size:12px}
+@media print{
+ body.cis-printing-evidence .cis-evidence-tbl{max-height:none;overflow:visible;border:0}
+ body.cis-printing-evidence .cis-evidence-tbl thead th{position:static}
+ body.cis-printing-evidence .cis-evidence thead{display:table-header-group}
+ body.cis-printing-evidence .cis-evidence h2{break-after:avoid}
+}
+.cis-evidence table{font-size:calc(11px * var(--cis-fs))}
+.cis-evidence th,.cis-evidence td{padding:5px 4px;overflow-wrap:break-word;word-break:normal;hyphens:auto}

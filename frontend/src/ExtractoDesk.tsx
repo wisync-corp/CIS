@@ -217,13 +217,12 @@ export default function ExtractoDesk({token,role,preset,onClearPreset,onOpenCont
 
  const pdfFormat=<label className="cis-evidence-format">Formato do PDF
   <select value={pdfLayout} disabled={sendBusy||pdfBusy} onChange={e=>setPdfLayout(e.target.value==='continuous'?'continuous':'paginated')}>
-   <option value="paginated">Paginado (A4)</option><option value="continuous">Página única</option>
+   <option value="paginated">A4 vertical (páginas)</option><option value="continuous">Página única (longa)</option>
   </select>
  </label>;
 
  async function saveEvidencePdf(){
   if(pdfBusy)return;
-  if(pdfLayout==='paginated'){printEvidence();return;}
   const el=geralDoc?geralRef.current:evidenceRef.current;
   const doc=geralDoc??evidence;
   if(!el||!doc)return;
@@ -338,10 +337,11 @@ export default function ExtractoDesk({token,role,preset,onClearPreset,onOpenCont
 
   {evidence&&createPortal(<div className="cis-evidence-overlay" role="dialog" aria-modal="true" aria-label="Extracto de conta">
    <div className="cis-evidence-bar"><b>Pré-visualização do extracto do mutuário</b>{pdfFormat}
-    <button type="button" className="primary" disabled={pdfBusy} onClick={()=>void saveEvidencePdf()}><Printer size={15}/> {pdfBusy?'A preparar…':pdfLayout==='paginated'?'Imprimir / Guardar PDF':'Descarregar PDF'}</button>
+    <button type="button" className="primary" disabled={pdfBusy} onClick={()=>void saveEvidencePdf()}><FileText size={15}/> {pdfBusy?'A preparar…':'Guardar PDF'}</button>
+    <button type="button" disabled={pdfBusy} onClick={printEvidence}><Printer size={15}/> Imprimir</button>
     {can('mensagens')&&<button type="button" className="cis-receipt-send-btn" disabled={sendBusy} onClick={()=>void sendEvidence()}><MessageSquare size={15}/> {sendBusy?'A preparar…':'Enviar ao mutuário'}</button>}
     <button type="button" onClick={()=>setEvidence(null)} aria-label="Fechar"><X size={16}/></button></div>
-   <article ref={evidenceRef} className="cis-evidence">
+   <article ref={evidenceRef} className="cis-evidence" lang="pt">
     <header><CompanyBrand company={company}/><div><h1>{evidence.titulo}</h1><p>Emitido em {dt(evidence.emitido_em.slice(0,10))} às {evidence.emitido_em.slice(11)}{evidence.emitido_por?` por ${evidence.emitido_por}`:''}</p>
      <p>Período: {evidence.periodo.inicio||evidence.periodo.fim?`${dt(evidence.periodo.inicio)} a ${dt(evidence.periodo.fim)}`:'todo o histórico'}</p></div></header>
     <section className="cis-evidence-client"><h2>Mutuário</h2><dl>
@@ -357,12 +357,12 @@ export default function ExtractoDesk({token,role,preset,onClearPreset,onOpenCont
      <div><span>Pago</span><strong>{mt(evidence.totais.pago)} MT</strong></div>
      <div><span>Saldo em dívida</span><strong>{mt(Number(evidence.totais.aberto)+Number(evidence.totais.vencido))} MT</strong></div>
     </section>
-    <section><h2>Contratos</h2><table><thead><tr><th>Contrato</th><th>Início</th><th className="num">Capital</th><th className="num">Prestações</th><th className="num">Pago</th><th className="num">Em dívida</th><th>Situação</th></tr></thead>
-     <tbody>{evidence.contratos.map(k=><tr key={k.contrato}><td>{k.contrato}</td><td>{dt(k.inicio)}</td><td className="num">{mt(k.capital)}</td><td className="num">{k.prestacoes}</td><td className="num">{mt(k.pago)}</td><td className="num">{mt(k.em_divida)}</td><td>{k.situacao}</td></tr>)}</tbody></table></section>
-    <section><h2>Prestações</h2><table><thead><tr>{pdfFields('clientes').map(column=><th key={column.key}>{column.label}</th>)}</tr></thead>
-     <tbody>{evidence.prestacoes.map(row=><tr key={row.ordem}>{pdfFields('clientes').map(column=><td key={column.key} className={column.format==='money'?'num':undefined}>{fieldValue(row,column)}</td>)}</tr>)}</tbody></table></section>
-    <section><h2>Movimentos registados</h2>{evidence.movimentos.length?<table><thead><tr><th>Data</th><th>Referência</th><th>Descrição</th><th>Contrato</th><th>Tipo</th><th className="num">Valor (MT)</th></tr></thead>
-     <tbody>{evidence.movimentos.map(m=><tr key={m.codigo}><td>{dt(m.data)}</td><td>{m.codigo}</td><td>{m.descricao}</td><td>{m.contrato}{m.parcela?' · P'+m.parcela:''}</td><td>{m.tipo}</td><td className="num">{mt(m.valor)}</td></tr>)}</tbody></table>:<p>Sem movimentos registados no período.</p>}</section>
+    <section><h2>Contratos</h2><div className="cis-evidence-tbl"><table><thead><tr><th>Contrato</th><th>Início</th><th className="num">Capital</th><th className="num">Prestações</th><th className="num">Pago</th><th className="num">Em dívida</th><th>Situação</th></tr></thead>
+     <tbody>{evidence.contratos.map(k=><tr key={k.contrato}><td>{k.contrato}</td><td>{dt(k.inicio)}</td><td className="num">{mt(k.capital)}</td><td className="num">{k.prestacoes}</td><td className="num">{mt(k.pago)}</td><td className="num">{mt(k.em_divida)}</td><td>{k.situacao}</td></tr>)}</tbody></table></div></section>
+    <section><h2>Prestações</h2><div className="cis-evidence-tbl"><table><thead><tr>{pdfFields('clientes').map(column=><th key={column.key}>{column.label}</th>)}</tr></thead>
+     <tbody>{evidence.prestacoes.map(row=><tr key={row.ordem}>{pdfFields('clientes').map(column=><td key={column.key} className={column.format==='money'?'num':undefined}>{fieldValue(row,column)}</td>)}</tr>)}</tbody></table></div></section>
+    <section><h2>Movimentos registados</h2>{evidence.movimentos.length?<div className="cis-evidence-tbl"><table><thead><tr><th>Data</th><th>Referência</th><th>Descrição</th><th>Contrato</th><th>Tipo</th><th className="num">Valor (MT)</th></tr></thead>
+     <tbody>{evidence.movimentos.map(m=><tr key={m.codigo}><td>{dt(m.data)}</td><td>{m.codigo}</td><td>{m.descricao}</td><td>{m.contrato}{m.parcela?' · P'+m.parcela:''}</td><td>{m.tipo}</td><td className="num">{mt(m.valor)}</td></tr>)}</tbody></table></div>:<p>Sem movimentos registados no período.</p>}</section>
     <footer><ShieldCheck size={14}/><span>Código de verificação <b>{evidence.codigo_verificacao}</b> · documento gerado pelo CIS a partir dos registos do sistema. Valores em Meticais (MT).</span><PoweredBy/></footer>
    </article>
   </div>,document.body)}
@@ -405,9 +405,10 @@ export default function ExtractoDesk({token,role,preset,onClearPreset,onOpenCont
 
   {geralDoc&&createPortal(<div className="cis-evidence-overlay" role="dialog" aria-modal="true" aria-label="Extracto geral">
    <div className="cis-evidence-bar"><b>Pré-visualização do extracto geral</b>{pdfFormat}
-    <button type="button" className="primary" disabled={pdfBusy} onClick={()=>void saveEvidencePdf()}><Printer size={15}/> {pdfBusy?'A preparar…':pdfLayout==='paginated'?'Imprimir / Guardar PDF':'Descarregar PDF'}</button>
+    <button type="button" className="primary" disabled={pdfBusy} onClick={()=>void saveEvidencePdf()}><FileText size={15}/> {pdfBusy?'A preparar…':'Guardar PDF'}</button>
+    <button type="button" disabled={pdfBusy} onClick={printEvidence}><Printer size={15}/> Imprimir</button>
     <button type="button" onClick={()=>setGeralDoc(null)} aria-label="Fechar"><X size={16}/></button></div>
-   <article ref={geralRef} className="cis-evidence">
+   <article ref={geralRef} className="cis-evidence" lang="pt">
     <header><CompanyBrand company={company}/><div><h1>{geralDoc.titulo}</h1><p>Emitido em {dt(geralDoc.emitido_em.slice(0,10))} às {geralDoc.emitido_em.slice(11)}{geralDoc.emitido_por?` por ${geralDoc.emitido_por}`:''}</p>
      <p>Período: {geralDoc.filtros.inicio||geralDoc.filtros.fim?`${dt(geralDoc.filtros.inicio)} a ${dt(geralDoc.filtros.fim)}`:'todo o histórico'}</p></div></header>
     <section className="cis-evidence-client"><h2>Filtros</h2><dl>
@@ -421,8 +422,8 @@ export default function ExtractoDesk({token,role,preset,onClearPreset,onOpenCont
      <div><span>Saídas</span><strong>{mt(geralDoc.totais.saidas)} MT</strong></div>
      <div><span>Total disponível</span><strong>{mt(geralDoc.totais.disponivel)} MT</strong></div>
     </section>
-    <section><h2>Movimentos</h2><table><thead><tr>{pdfFields('geral').map(column=><th key={column.key}>{column.label}</th>)}</tr></thead>
-     <tbody>{geralDoc.linhas.map(row=><tr key={row.codigo}>{pdfFields('geral').map(column=><td key={column.key} className={column.format==='money'?'num':undefined}>{column.key==='valor'?(row.tipo==='entrada'?'+':'−')+' '+fieldValue(row,column):fieldValue(row,column)}</td>)}</tr>)}</tbody></table></section>
+    <section><h2>Movimentos</h2><div className="cis-evidence-tbl"><table><thead><tr>{pdfFields('geral').map(column=><th key={column.key}>{column.label}</th>)}</tr></thead>
+     <tbody>{geralDoc.linhas.map(row=><tr key={row.codigo}>{pdfFields('geral').map(column=><td key={column.key} className={column.format==='money'?'num':undefined}>{column.key==='valor'?(row.tipo==='entrada'?'+':'−')+' '+fieldValue(row,column):fieldValue(row,column)}</td>)}</tr>)}</tbody></table></div></section>
     <footer><ShieldCheck size={14}/><span>Código de verificação <b>{geralDoc.codigo_verificacao}</b> · documento gerado pelo CIS a partir dos registos do Extracto. Valores em Meticais (MT).</span><PoweredBy/></footer>
    </article>
   </div>,document.body)}
