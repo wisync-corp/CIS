@@ -63,7 +63,9 @@ for(const role of ROLES){
     const api=pg.waitForResponse(res=>res.url().includes('/api/cis/rh/')&&res.request().method()==='GET',{timeout:15000}).catch(()=>null);
     try{await item.click();}catch(e){r.erros_js.push(String(e.message||e));continue;}
     const response=await api;
-    if(!response?.ok())r.erros_js.push('RH '+name+': API sem sucesso'+(response?' ('+response.status()+')':''));
+    // Sem pedido novo é aceitável: a página já tinha sido aberta e ficou guardada (não volta a carregar).
+    if(response&&!response.ok())r.erros_js.push('RH '+name+': API sem sucesso ('+response.status()+')');
+    if(!response&&!(await pg.locator('main .cis-keep:visible').count()))r.erros_js.push('RH '+name+': página não apareceu');
     await settle();await screenErrors('RH › '+name);await shot('rh-'+name);r.paginas.push('RH › '+name);
     if(await rh.getAttribute('aria-expanded')!=='true')await rh.click();
    }
