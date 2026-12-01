@@ -1076,6 +1076,8 @@ td.cis-situation.done{color:var(--cis-accent-ink)}
 /* Extracto do cliente (evidência) */
 .cis-evidence-overlay{position:fixed;inset:0;z-index:100;background:rgba(16,24,40,.55);overflow:auto;padding:0 16px 40px}
 .cis-evidence-bar{position:sticky;top:0;z-index:2;display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;max-width:900px;margin:0 auto 16px;padding:12px 14px;background:#fff;border-radius:0 0 12px 12px;box-shadow:0 6px 20px rgba(0,0,0,.15);font-size:calc(13px * var(--cis-fs))}
+.cis-evidence-format{display:inline-flex;align-items:center;gap:8px;margin-inline-end:auto}
+.cis-evidence-format select{font:inherit;color:inherit;border:1px solid #d0d5dd;border-radius:8px;padding:7px;background:#fff}
 .cis-evidence-bar span{color:#475467;flex:1;min-width:200px}
 .cis-evidence-bar button{display:inline-flex;align-items:center;gap:6px;font:inherit;font-weight:800;border:1px solid #d0d5dd;background:#fff;border-radius:8px;padding:8px 12px;cursor:pointer;color:#101828}
 .cis-evidence-bar button.primary{background:var(--cis-primary,#1d3b6f);border-color:var(--cis-primary,#1d3b6f);color:#fff}
@@ -1093,10 +1095,10 @@ td.cis-situation.done{color:var(--cis-accent-ink)}
 .cis-evidence-summary-3{grid-template-columns:repeat(3,minmax(0,1fr))}
 .cis-evidence tfoot th{background:#f2f4f7;border-top:2px solid #101828}
 .cis-evidence-summary span{display:block;font-size:calc(11px * var(--cis-fs));color:#475467}.cis-evidence-summary strong{font-size:calc(14px * var(--cis-fs))}
-.cis-evidence table{width:100%;border-collapse:collapse}
+.cis-evidence table{width:100%;border-collapse:collapse;table-layout:fixed;overflow-wrap:anywhere}
 .cis-evidence th,.cis-evidence td{border-bottom:1px solid #e4e7ec;padding:5px 6px;text-align:left;vertical-align:top}
 .cis-evidence th{background:#f2f4f7;font-size:calc(11px * var(--cis-fs))}
-.cis-evidence .num{text-align:right;white-space:nowrap}
+.cis-evidence .num{text-align:right;white-space:normal}
 .cis-evidence footer{display:flex;align-items:center;gap:8px;margin-top:22px;padding-top:10px;border-top:1px solid #d0d5dd;color:#475467;font-size:calc(11px * var(--cis-fs))}
 @media print{
  @page{size:A4;margin:12mm}
