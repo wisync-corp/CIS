@@ -53,6 +53,7 @@ Route::middleware('auth:sanctum')->group(function(){
         Route::post('{id}/finalizar','finalize')->whereNumber('id')->middleware('throttle:20,1');
     });
     Route::prefix('cis/rh/registos')->controller(\App\Http\Controllers\Api\RhRecordsController::class)->group(function () {
+        Route::get('mapa','monthlyMap')->middleware('throttle:60,1');
         Route::get('/','index')->middleware('throttle:90,1');
         Route::get('origens','parents')->middleware('throttle:60,1');
         Route::get('cadastro/opcoes','registrationOptions')->middleware('throttle:60,1');
