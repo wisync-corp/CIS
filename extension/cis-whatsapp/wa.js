@@ -169,12 +169,22 @@
     }
     if (!cap) return {status: 'error', detail: 'O WhatsApp Web não abriu a pré-visualização do anexo. ' + diag()};
 
-    // Legenda = texto da mensagem (se o WhatsApp não a trouxe da caixa de escrita).
-    if (plain(cap.textContent) !== plain(job.text)) {
+    // O WhatsApp pode transportar a mensagem da conversa para a legenda do anexo.
+    // Compara o texto visível, incluindo as quebras entre os blocos do editor.
+    const captionText = () => plain(cap.innerText || cap.textContent);
+    const expectedCaption = plain(job.text);
+    if (captionText() !== expectedCaption) {
       cap.focus();
-      document.execCommand('selectAll', false);
+      const selection = window.getSelection();
+      if (!selection) return {status: 'error', detail: 'Não foi possível seleccionar a legenda do anexo.'};
+      const range = document.createRange();
+      range.selectNodeContents(cap);
+      selection.removeAllRanges();
+      selection.addRange(range);
       document.execCommand('insertText', false, job.text);
-      if (!plain(cap.textContent)) { cap.textContent = job.text; cap.dispatchEvent(new InputEvent('input', {bubbles: true})); }
+    }
+    if (!await waitFor(() => captionText() === expectedCaption, 2000)) {
+      return {status: 'error', detail: 'A legenda do anexo difere da mensagem preparada. Confira-a antes de enviar.'};
     }
     // Espera que a imagem esteja pronta (botão activo) e envia; se a pré-visualização não fechar,
     // tenta de novo com Enter na legenda e com um segundo clique.
