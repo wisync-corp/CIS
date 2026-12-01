@@ -1936,6 +1936,15 @@ $simNetEmpty=data($rhPay->simulate(req('/x',['direction'=>'net','reference'=>'20
     'allowances'=>'0','bonus'=>'0','overtime'=>'0','other_earnings'=>'0','other_deductions'=>'0'],$user)));
 ok($simNetEmpty['amounts']['gross']==='1000.00','cálculo inverso também funciona sem definições');
 
+echo "\n== Reforço em prestação com «Tipo de Juro» escrito de outra forma\n";
+$accRF=DB::table('cis_cash_accounts')->insertGetId(['code'=>'REFORCO-FIXA','name'=>'Reforço fixa','type'=>'numerario','currency'=>'MZN','status'=>'activa','opening_balance'=>'5000.00',
+    'cut_at'=>now(),'opening_extracto_nr'=>(int)$db->table('Extracto')->max('Nr'),'validated_at'=>now(),'created_at'=>now(),'updated_at'=>now()]);
+$rfOrd=$mk(['Nr do Contracto'=>'RF-001','Tipo de Juro'=>'Fixa']);
+$rfPrev=data($CCx->creditChange(req('/x',['operacao'=>'reforco','ordem'=>$rfOrd,'valor'=>'200.00','taxa'=>15,'data'=>now($tz)->toDateString()],$admin),'RF-001'));
+ok($rfPrev['capital']==='1200.00','reforço aceite com «Tipo de Juro» = «Fixa»');
+$rvOrd=$mk(['Nr do Contracto'=>'RV-001','Tipo de Juro'=>'Variável']);
+ok(status(fn()=>$CCx->creditChange(req('/x',['operacao'=>'reforco','ordem'=>$rvOrd,'valor'=>'200.00','taxa'=>15],$admin),'RV-001'))===409,'reforço continua recusado em juro variável');
+
 } catch (\Throwable $e) {
     fwrite(STDERR,"ERRO NÃO ESPERADO: ".get_class($e).': '.$e->getMessage()."\n".$e->getTraceAsString()."\n");
     exit(2);

@@ -13,7 +13,8 @@ const today=()=>new Date(Date.now()+2*3600e3).toISOString().slice(0,10);
 export default function CreditChanges({token,numero,installments,onChanged}:{token:string;numero:string;installments:Row[];onChanged:()=>void}){
  const open=installments.filter(row=>row.Estado==='Pendente'||row.Estado==='Pagamento Atrasado');
  const writtenOff=installments.filter(row=>row.Estado==='Abatido');
- const fixed=open.filter(row=>String(row['Tipo de Juro']).trim().toLowerCase()==='fixo');
+ // Só o juro variável fica de fora; «Fixo», «Fixa», «Juro fixo» ou vazio contam como fixo.
+ const fixed=open.filter(row=>!String(row['Tipo de Juro']??'').trim().toLowerCase().startsWith('vari'));
  const can=useCan();
  const contractWrittenOff=installments.some(row=>row['Estado do Contrato']==='Abatido')||writtenOff.length>0;
  const [operation,setOperation]=useState<Operation|null>(null);
@@ -81,7 +82,7 @@ export default function CreditChanges({token,numero,installments,onChanged}:{tok
  const choices=operation==='recuperacao'?writtenOff:fixed;
  const actions=[
   {id:'reforco' as const,title:'Reforço de crédito',icon:ArrowUpRight,enabled:fixed.length>0,
-   detail:fixed.length?'Aumentar o capital, mantendo o vencimento e os pagamentos parciais já feitos.':open.length?'Requer uma prestação em aberto com juro fixo.':'Requer uma prestação em aberto.'},
+   detail:fixed.length?'Aumentar o capital, mantendo o vencimento e os pagamentos parciais já feitos.':open.length?'Requer uma prestação em aberto com juro fixo (não variável).':'Requer uma prestação em aberto.'},
   {id:'abate' as const,title:'Abate de crédito',icon:Archive,enabled:open.length>0,
    detail:open.length?'Retirar o saldo da carteira activa e manter a possibilidade de recuperação.':'Não há prestações em aberto para abater.'},
   {id:'recuperacao' as const,title:'Recuperar saldo abatido',icon:RotateCcw,enabled:writtenOff.length>0,

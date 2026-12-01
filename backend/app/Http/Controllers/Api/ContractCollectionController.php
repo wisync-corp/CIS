@@ -1115,7 +1115,8 @@ final class ContractCollectionController extends Controller
             $details = [];
             if ($operation === 'reforco') {
                 $this->opBase($db,$row);
-                abort_unless(mb_strtolower(trim((string)$row->{'Tipo de Juro'})) === 'fixo',409,'O reforço directo só se aplica a juro fixo.');
+                // Qualquer juro que não seja variável é tratado como fixo (contratos antigos usam «Fixa», «Juro fixo» ou deixam vazio).
+                abort_if(str_starts_with(mb_strtolower(trim((string)$row->{'Tipo de Juro'})),'vari'),409,'O reforço directo não se aplica a juro variável.');
                 abort_if($date < substr((string)$row->{'Data de Inicio'},0,10),422,'A data do reforço não pode ser anterior ao início da prestação.');
                 // Pagamentos parciais já registados mantêm-se: a prestação continua em aberto e elegível.
                 $paid = $this->partialPaid($db,$row);
