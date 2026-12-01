@@ -301,7 +301,7 @@ export default function ExtractoDesk({token,role,preset,onClearPreset,onOpenCont
        {visible.map(column=><td key={column.key} className={column.format==='money'?'num':undefined}>
         {column.key==='valor'&&'tipo' in row?<span className={row.tipo==='entrada'?'pos':'neg'}>{row.tipo==='entrada'?'+':'−'} {fieldValue(row,column)}</span>
          :column.key==='estado'&&'situacao' in row?<span className={'cis-extracto-state '+row.situacao}>{row.estado}</span>
-         :column.key==='juros'&&'juros_variavel' in row&&row.juros_variavel?<span className="cis-var-int" title={`Juro variável actualizado a hoje: ${String(row.juros_variavel.taxa).replace('.',',')}% × ${row.juros_variavel.dias} dia(s) desde o desembolso. Valor gravado no contrato: ${mt(row.juros_variavel.gravado)} MT.`}>{fieldValue(row,column)}<small>{row.juros_variavel.dias} dias × {String(row.juros_variavel.taxa).replace('.',',')}%</small></span>:fieldValue(row,column)}
+         :column.key==='juros'&&'juros_variavel' in row&&row.juros_variavel?<span className="cis-var-int" title={`Juro variável: ${String(row.juros_variavel.taxa).replace('.',',')}% × ${row.juros_variavel.dias} dia(s), do início da prestação até hoje, sem passar do vencimento (depois aplica-se a mora). Valor gravado no contrato: ${mt(row.juros_variavel.gravado)} MT.`}>{fieldValue(row,column)}<small>{row.juros_variavel.dias} dias × {String(row.juros_variavel.taxa).replace('.',',')}%</small></span>:fieldValue(row,column)}
        </td>)}
       </tr>;
      })}</tbody>
