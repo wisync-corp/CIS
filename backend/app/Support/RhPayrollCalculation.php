@@ -63,8 +63,10 @@ final class RhPayrollCalculation
             if (!$scale) throw ValidationException::withMessages(['rules'=>'Sem escalão de IRPS aplicável. Confirme a tabela em vigor e a base salarial.']);
             $dependents=min((int)$input['dependents'],(int)$v('IRPS_DEPENDENTES_MAX'));
             $column=$dependents>=4?'Dependentes_4_Mais':'Dependentes_'.$dependents;
-            $irps=round(($base-(float)$scale['Limite_Inferior'])*(float)$scale['Coeficiente_Adicional']+(float)$scale[$column],
-                (int)$v('IRPS_ARRED_CASAS',$params['ARRED_CASAS_DEFAULT']??null));
+            if ($scale[$column]!==null) {
+                $irps=round(($base-(float)$scale['Limite_Inferior'])*(float)$scale['Coeficiente_Adicional']+(float)$scale[$column],
+                    (int)$v('IRPS_ARRED_CASAS',$params['ARRED_CASAS_DEFAULT']??null));
+            }
         }
         $money=['gross'=>$bruto,'earnings'=>$extras,'absence_deduction'=>$absences,'base'=>$base,
             'employee_inss'=>$employeeInss,'employer_inss'=>$employerInss,'total_inss'=>$employeeInss+$employerInss,

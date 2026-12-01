@@ -6,7 +6,7 @@ import {Badge,Empty,date} from './rh/ui';
 
 const API=import.meta.env.VITE_API_URL||'/api';
 type Audit={id:number;effective_from:string;reason:string;author:string};
-type Scale={lower:string;upper:string|null;coefficient:string;d0:string;d1:string;d2:string;d3:string;d4:string};
+type Scale={lower:string;upper:string|null;coefficient:string;d0:string|null;d1:string|null;d2:string|null;d3:string|null;d4:string|null};
 type Def={label:string;area:string;type:'int'|'dec'|'enum'|'text';options:Record<string,string>|null;range:[number,number]|null;default:string|null;used:boolean};
 type Current={valor:string|null;desde:string|null;ate:string|null;especificos:number;proxima:{valor:string;desde:string}|null};
 type Data={catalogo:Record<string,Def>;vigentes:Record<string,Current>;tax_tables:(Audit&{scales:Scale[]})[]};
@@ -132,36 +132,61 @@ function ParamForm({token,code,def,current,onClose,onSaved}:{token:string;code:s
  </form>;
 }
 
+// Lei n.º 11/2025, artigo 65-A, em vigor desde 1 de Janeiro de 2026.
+const irps2026:Scale[]=[
+ ["0","20249.99","0",null,null,null,null,null],
+ ["20250","20749.99","0.10","0",null,null,null,null],
+ ["20750","20999.99","0.10","50","0",null,null,null],
+ ["21000","21249.99","0.10","75","25","0",null,null],
+ ["21250","21749.99","0.10","100","50","25","0",null],
+ ["21750","22249.99","0.10","150","100","75","50","0"],
+ ["22250","32749.99","0.15","200","150","125","100","50"],
+ ["32750","60749.99","0.20","1775","1725","1700","1675","1625"],
+ ["60750","144749.99","0.25","7375","7325","7300","7275","7225"],
+ ["144750",null,"0.32","28375","28325","28300","28275","28225"],
+].map(([lower,upper,coefficient,d0,d1,d2,d3,d4])=>({lower:lower!,upper,coefficient:coefficient!,d0,d1,d2,d3,d4}));
+
 function IrpsTables({token,tables,onSaved}:{token:string;tables:Data['tax_tables'];onSaved:(m:string)=>void}){
  const [adding,setAdding]=useState(false),[taxDate,setTaxDate]=useState(''),[reason,setReason]=useState(''),[scales,setScales]=useState<Scale[]>([first]);
  const [busy,setBusy]=useState(false),[error,setError]=useState('');
  const today=todayIso();
+ const has2026=tables.some(t=>t.effective_from==='2026-01-01');
+ function loadOfficial(){
+  setTaxDate('2026-01-01');
+  setReason('Tabela de retenção mensal de IRPS · Lei n.º 11/2025, artigo 65-A.');
+  setScales(irps2026);
+  setError('');
+  setAdding(true);
+ }
  async function save(e:FormEvent){
   e.preventDefault();setBusy(true);setError('');
-  try{await call(token,'irps',{method:'POST',body:JSON.stringify({effective_from:taxDate,reason,scales})});setAdding(false);onSaved('Tabela de IRPS guardada.');}
+  try{await call(token,'irps',{method:'POST',body:JSON.stringify({effective_from:taxDate,reason,scales:scales.map(row=>Object.fromEntries(Object.entries(row).map(([key,value])=>[key,value===''?null:value])))})});setAdding(false);onSaved('Tabela de IRPS guardada.');}
   catch(err){setError((err as Error).message);}finally{setBusy(false);}
  }
  return <section className="rh-sec">
   <div className="rh-sec-head rh-sec-head-action"><div><strong>Tabela de escalões de IRPS</strong><small>Cada tabela vale a partir da sua data; a folha usa a tabela em vigor na data do período.</small></div>
-   {!adding?<button type="button" className="rh-primary" onClick={()=>setAdding(true)}><Plus size={15}/> Nova tabela de IRPS</button>:<button type="button" className="cis-edit-action" onClick={()=>setAdding(false)}><X size={14}/> Fechar</button>}</div>
+   {!adding?<div className="cis-prop-actions">
+    <button type="button" className="rh-primary" disabled={has2026} onClick={loadOfficial}>Carregar tabela oficial de 2026</button>
+    <button type="button" className="cis-edit-action" onClick={()=>{setTaxDate('');setReason('');setScales([first]);setError('');setAdding(true);}}><Plus size={15}/> Nova tabela de IRPS</button>
+   </div>:<button type="button" className="cis-edit-action" onClick={()=>setAdding(false)}><X size={14}/> Fechar</button>}</div>
   {adding&&<form className="rh-param-form" onSubmit={e=>void save(e)}>
-   <p className="rh-note">Escalões contínuos (o limite inferior de cada um é o superior do anterior). Deixe em branco o limite superior do último.</p>
+   <p className="rh-note">O limite inferior de cada escalão começa um cêntimo acima do anterior. Deixe em branco o limite superior do último escalão. Nas colunas de dependentes, um campo vazio indica isenção nesse escalão e zero aplica apenas o coeficiente.</p>
    <div className="rh-grid">
     <div className="rh-field"><label>Em vigor desde<b className="rh-req"> *</b></label><input type="date" required value={taxDate} onChange={e=>setTaxDate(e.target.value)}/></div>
     <div className="rh-field span-2"><label>Justificação<b className="rh-req"> *</b></label><input required maxLength={255} value={reason} onChange={e=>setReason(e.target.value)}/></div>
    </div>
    <div className="cis-table-scroll" style={{marginTop:12}}><table className="rh-table rh-scale"><thead><tr><th>#</th>{Object.values(labels).map(l=><th key={l}>{l}</th>)}<th></th></tr></thead><tbody>
-    {scales.map((row,i)=><tr key={i}><td>{i+1}</td>{(Object.keys(labels) as (keyof Scale)[]).map(key=><td key={key}><input aria-label={labels[key]+' do escalão '+(i+1)} type="number" min="0" step={key==='coefficient'?'0.00000001':'0.01'} required={key!=='upper'||i<scales.length-1}
+    {scales.map((row,i)=><tr key={i}><td>{i+1}</td>{(Object.keys(labels) as (keyof Scale)[]).map(key=><td key={key}><input aria-label={labels[key]+' do escalão '+(i+1)} type="number" min="0" step={key==='coefficient'?'0.00000001':'0.01'} required={key==='lower'||key==='coefficient'||(key==='upper'&&i<scales.length-1)}
      value={row[key]??''} onChange={e=>setScales(scales.map((r,j)=>j===i?{...r,[key]:e.target.value||null}:r))}/></td>)}
      <td>{scales.length>1&&<button type="button" className="cis-edit-action" aria-label={'Remover escalão '+(i+1)} onClick={()=>setScales(scales.filter((_,j)=>i!==j))}><X size={14}/></button>}</td></tr>)}
    </tbody></table></div>
    {error&&<p role="alert" className="cis-table-error">{error}</p>}
-   <div className="cis-prop-actions" style={{marginTop:12}}><button type="button" className="cis-edit-action" disabled={scales.length>=100} onClick={()=>setScales([...scales,{...first,lower:scales[scales.length-1]?.upper??''}])}><Plus size={15}/> Adicionar escalão</button>
+   <div className="cis-prop-actions" style={{marginTop:12}}><button type="button" className="cis-edit-action" disabled={scales.length>=100} onClick={()=>setScales([...scales,{...first,lower:scales[scales.length-1]?.upper?((Math.round(Number(scales[scales.length-1].upper)*100)+1)/100).toFixed(2):''}])}><Plus size={15}/> Adicionar escalão</button>
     <button type="submit" className="rh-primary" disabled={busy}><Save size={15}/> Guardar tabela</button></div>
   </form>}
   {tables.length===0?<Empty title="Sem tabelas de IRPS guardadas."/>:tables.map((t,k)=><details key={t.id} className="rh-card rh-details" open={k===0}><summary><strong>Tabela de {date(t.effective_from)}</strong> {k===0&&t.effective_from<=today?<Badge tone="ok">Em vigor</Badge>:t.effective_from>today?<Badge tone="info">Agendada</Badge>:null} <span className="rh-note" style={{display:'inline'}}>· {t.author} · {t.scales.length} escalão(ões)</span></summary>
    <p className="rh-note">{t.reason}</p><div className="cis-table-scroll"><table className="rh-table"><thead><tr>{Object.values(labels).map(label=><th key={label} className="num">{label}</th>)}</tr></thead>
-    <tbody>{t.scales.map((row,i)=><tr key={i}>{(Object.keys(labels) as (keyof Scale)[]).map(k=><td key={k} className="num">{row[k]??'Sem limite'}</td>)}</tr>)}</tbody></table></div>
+    <tbody>{t.scales.map((row,i)=><tr key={i}>{(Object.keys(labels) as (keyof Scale)[]).map(k=><td key={k} className="num">{row[k]??(k==='upper'?'Sem limite':'Isento')}</td>)}</tr>)}</tbody></table></div>
   </details>)}
  </section>;
 }
