@@ -1669,6 +1669,14 @@ $simBelow=data($rhPay->simulate(req('/x',['amount'=>$belowGross]+$sim,$user)));
 ok($simGross['amounts']===$payQuote['amounts']&&(float)$simNet['amounts']['net']>=1067
     && (float)$simBelow['amounts']['net']<1067 && DB::table('cis_rh_payroll')->count()===0,
     'simulador usa as regras da folha, encontra o bruto mínimo e não cria lançamentos');
+$irpsRules=\App\Http\Controllers\Api\RhSettingsController::rulesFor($sim['reference'],'','','');
+$irpsRules['escaloes']=[['Limite_Inferior'=>'20250','Limite_Superior'=>'20749.99',
+    'Coeficiente_Adicional'=>'0.10','Dependentes_0'=>'0','Dependentes_1'=>null]];
+$irpsInput=['regime'=>'mensal','rate'=>'20500','department'=>'Operações','dependents'=>0]+$prh;
+$irpsZero=\App\Support\RhPayrollCalculation::run($irpsInput,$irpsRules);
+$irpsExempt=\App\Support\RhPayrollCalculation::run(['dependents'=>1]+$irpsInput,$irpsRules);
+ok($irpsZero['amounts']['irps']==='25.00'&&$irpsExempt['amounts']['irps']==='0.00',
+    'IRPS aplica o coeficiente para zero e isenta quando a célula tem travessão');
 $dailySim=data($rhPay->simulate(req('/x',['regime'=>'diario','days_worked'=>'10','amount'=>'100.00','unjustified_absences'=>'1']+$sim,$user)));
 ok($dailySim['amounts']['gross']==='1000.00'&&(float)$dailySim['amounts']['absence_deduction']>0,
     'simulador calcula remuneração diária e aplica faltas com o motor da folha');
