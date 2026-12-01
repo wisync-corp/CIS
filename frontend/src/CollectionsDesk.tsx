@@ -105,6 +105,8 @@ export default function CollectionsDesk({token,embeddedContract,embeddedProfile,
  const [capitalPeriod,setCapitalPeriod]=useState('');
  // Juros a cobrar na capitalização: preenchido com a taxa da tabela, editável.
  const [capitalRate,setCapitalRate]=useState(''),[capitalRateTouched,setCapitalRateTouched]=useState(false);
+ // A taxa da nova prestação continua visível enquanto se recalcula (antes desaparecia ao alterar a percentagem).
+ const [rateEditable,setRateEditable]=useState(false);
  useEffect(()=>{setCapitalRate('');setCapitalRateTouched(false);},[mode,ord,selected]);
  const rateValid=(v:string)=>/^\d{1,3}([.,]\d{1,4})?$/.test(v.trim())&&Number(v.trim().replace(',','.'))>0&&Number(v.trim().replace(',','.'))<=100;
  const [interestChoice,setInterestChoice]=useState('');
@@ -245,16 +247,16 @@ export default function CollectionsDesk({token,embeddedContract,embeddedProfile,
  const activeOrder=ord&&rows.some(r=>String(r.Ordem)===ord&&installmentEligible(r));
  const canQuote=live&&flowReceived&&payDateOk&&(!showLate||!!lateSignature)&&(!renewing||/^\d{4}-\d{2}-\d{2}$/.test(renewStart))&&!!selectedInstallment&&installmentEligible(selectedInstallment);
  const refOk=evidenceRef.trim().length>=4;
- const canOpExecute=opMode&&(!showLate||!!lateSignature)&&!!scenarioQuote&&(mode!=='parcial'||(scenarioQuote as Record<string,unknown>).valor!=null)&&!!(scenarioQuote as Record<string,unknown>).registo_activo&&(opCash?(!!activeAccount&&refOk&&payDateOk):true)&&confirmReceipt&&!paying&&payWait===0;
+ const canOpExecute=opMode&&!scenarioBusy&&!(mode==='parcial'&&capitalRateTouched&&!rateValid(capitalRate))&&(!showLate||!!lateSignature)&&!!scenarioQuote&&(mode!=='parcial'||(scenarioQuote as Record<string,unknown>).valor!=null)&&!!(scenarioQuote as Record<string,unknown>).registo_activo&&(opCash?(!!activeAccount&&refOk&&payDateOk):true)&&confirmReceipt&&!paying&&payWait===0;
  const canExecute=live&&flowReceived&&(!showLate||!!lateSignature)&&!(legacyFine&&!!lateRule&&lateRule.tipo!=='legado'&&(!can('definicoes')||String((lateRule as {motivo?:string}).motivo??'').trim().length<5))&&!!quote&&!!quote.registo_activo&&!!activeAccount&&refOk&&confirmReceipt&&!paying&&payWait===0;
 
- function selectContract(numero:string){setSelected(numero);setEvents(null);setProfile(null);setPaymentNature(null);setMode('total');setView('resumo');setAccountId('');setChannel('');setEvidenceRef('');setLateDraft(lateInit);setQuote(null);setScenarioQuote(null);window.scrollTo({top:0,behavior:'smooth'});}
+ function selectContract(numero:string){setSelected(numero);setEvents(null);setProfile(null);setPaymentNature(null);setMode('total');setView('resumo');setAccountId('');setChannel('');setEvidenceRef('');setLateDraft(lateInit);setQuote(null);setScenarioQuote(null);setRateEditable(false);setCapitalRate('');setCapitalRateTouched(false);window.scrollTo({top:0,behavior:'smooth'});}
  function back(){setSelected(null);setProfile(null);setMessage('');setRefresh(v=>v+1);}
  // Início do novo período: o vencimento actual; se já passou (prestação em atraso), a data do pagamento,
  // para a nova prestação não nascer já vencida.
  function defaultStart(){const due=text(selectedInstallment?.['Data de Cobrança']).slice(0,10);const pay=/^\d{4}-\d{2}-\d{2}$/.test(datePayment)?datePayment:today();return due&&due>=pay?due:pay;}
- function chooseMode(value:Mode){if(!eligibleModes.includes(value))return;setMode(value);setInterestChoice('');setQuote(null);setConfirmReceipt(false);setPayKey('');setPaymentDone(null);if(value==='renovar_emprestimo'||value==='parcial')setRenewStart(defaultStart());setScenarioQuote(null);setPaymentAmount('');setCapitalPeriod('');setReviewDate(today());setMessage('');}
- function chooseOrd(value:string){setLateDraft(lateInit);setPayDate(today());setConfirmReceipt(false);setPayKey('');setPaymentDone(null);setOrd(value);setPaymentNature(null);setMode('total');setQuote(null);setScenarioQuote(null);setPaymentAmount('');setMessage('');}
+ function chooseMode(value:Mode){if(!eligibleModes.includes(value))return;setMode(value);setInterestChoice('');setQuote(null);setConfirmReceipt(false);setPayKey('');setPaymentDone(null);if(value==='renovar_emprestimo'||value==='parcial')setRenewStart(defaultStart());setScenarioQuote(null);setRateEditable(false);setCapitalRate('');setCapitalRateTouched(false);setPaymentAmount('');setCapitalPeriod('');setReviewDate(today());setMessage('');}
+ function chooseOrd(value:string){setLateDraft(lateInit);setPayDate(today());setConfirmReceipt(false);setPayKey('');setPaymentDone(null);setOrd(value);setPaymentNature(null);setMode('total');setQuote(null);setScenarioQuote(null);setRateEditable(false);setCapitalRate('');setCapitalRateTouched(false);setPaymentAmount('');setMessage('');}
  useEffect(()=>{
   if(!selected){setReceipts(null);return;}
   const ctrl=new AbortController();setReceipts(null);setReceiptsError('');
@@ -365,7 +367,7 @@ export default function CollectionsDesk({token,embeddedContract,embeddedProfile,
  }
 
  useEffect(()=>{
-  setQuote(null);setScenarioQuote(null);setConfirmReceipt(false);setQuoting(false);setScenarioBusy(false);
+  setQuote(null);setConfirmReceipt(false);setQuoting(false);setScenarioBusy(false);
   if(view!=='tratamento'||!selected||!ord||!activeOrder||!modeAllowed||paymentDone||(showLate&&!lateSignature))return;
   if(live?!canQuote:(mode==='parcial'&&(!payDateOk||(capitalRateTouched&&!rateValid(capitalRate))))||(mode==='remanescente'&&!payDateOk)||(mode==='prorrogar_15_30'&&!interestChoice)||(mode==='capitalizar'&&(!capitalPeriod||(capitalRateTouched&&!rateValid(capitalRate)))))return;
   const ctrl=new AbortController();
@@ -389,8 +391,9 @@ export default function CollectionsDesk({token,embeddedContract,embeddedProfile,
     if(!response.ok)throw new Error(Object.values(data.errors??{}).flat()[0]||data.message||'Não foi possível calcular a operação.');
     if(!ctrl.signal.aborted){if(live)setQuote(data as unknown as Quote);else{setScenarioQuote(data as unknown as ScenarioQuote);
      if(mode==='capitalizar'&&!capitalRateTouched&&(data as Record<string,unknown>).taxa_tabela!=null)setCapitalRate(String((data as Record<string,unknown>).taxa_tabela));
+     if(mode==='parcial'&&(data as Record<string,unknown>).taxa_editavel===true)setRateEditable(true);
      if(mode==='parcial'&&!capitalRateTouched&&(data as Record<string,unknown>).taxa_editavel&&(data as Record<string,unknown>).taxa!=null)setCapitalRate(String((data as Record<string,unknown>).taxa));}}
-   }catch(err){if(!ctrl.signal.aborted)setMessage(err instanceof Error?err.message:'Falha no cálculo.');}
+   }catch(err){if(!ctrl.signal.aborted){setScenarioQuote(null);setMessage(err instanceof Error?err.message:'Falha no cálculo.');}}
    finally{if(!ctrl.signal.aborted){setQuoting(false);setScenarioBusy(false);}}
   },400);
   return()=>{window.clearTimeout(timer);ctrl.abort();};
@@ -527,10 +530,10 @@ export default function CollectionsDesk({token,embeddedContract,embeddedProfile,
          {capitalRateTouched&&!rateValid(capitalRate)&&<small className="cis-collections-field-error">Taxa entre 0 e 100%, até 4 casas decimais.</small>}
         </label>}
         {flowReceived&&mode==='parcial'&&<label>Valor efectivamente recebido (MT)<input inputMode="decimal" type="text" value={paymentAmount} onChange={e=>{setPaymentAmount(e.target.value);setScenarioQuote(null);}} placeholder="0.00"/><small>Os juros são cobertos primeiro; o valor tem de ser inferior ao saldo da prestação. Para pagar tudo use a liquidação.</small></label>}
-        {flowReceived&&mode==='parcial'&&scenarioQuote&&(scenarioQuote as Record<string,unknown>).taxa_editavel===true&&<label>Juros da nova prestação (taxa por período) <span className="cis-collections-required">{capitalRateTouched&&scenarioQuote.taxa_alterada?'Taxa alterada':'Taxa da tabela'}</span>
+        {flowReceived&&mode==='parcial'&&rateEditable&&<label>Juros da nova prestação (taxa por período) <span className="cis-collections-required">{capitalRateTouched&&scenarioQuote?.taxa_alterada?'Taxa alterada':'Taxa da tabela'}</span>
          <span className="cis-collections-rate"><input inputMode="decimal" type="text" value={capitalRate} aria-invalid={capitalRateTouched&&!rateValid(capitalRate)} onChange={e=>{setCapitalRate(e.target.value);setCapitalRateTouched(true);}}/><em>%</em>
-          {capitalRateTouched&&scenarioQuote.taxa_tabela!=null&&String(scenarioQuote.taxa_tabela)!==capitalRate.replace(',','.')&&<button type="button" onClick={()=>{setCapitalRate(String(scenarioQuote.taxa_tabela));setCapitalRateTouched(false);}}>Repor taxa da tabela ({String(scenarioQuote.taxa_tabela)}%)</button>}</span>
-         <small>{scenarioQuote.taxa_tabela!=null?<>Tabela de preços: <b>{String(scenarioQuote.taxa_tabela)}%</b>. </>:'Sem faixa na tabela de preços: é usada a taxa do contrato. '}Aplica-se ao capital que fica em dívida. Nova prestação: <b>{fmt(scenarioQuote.proximo_valor)}</b>.</small>
+          {capitalRateTouched&&scenarioQuote?.taxa_tabela!=null&&String(scenarioQuote.taxa_tabela)!==capitalRate.replace(',','.')&&<button type="button" onClick={()=>{setCapitalRate(String(scenarioQuote.taxa_tabela));setCapitalRateTouched(false);}}>Repor taxa da tabela ({String(scenarioQuote.taxa_tabela)}%)</button>}</span>
+         <small>{scenarioQuote?(scenarioQuote.taxa_tabela!=null?<>Tabela de preços: <b>{String(scenarioQuote.taxa_tabela)}%</b>. </>:'Sem faixa na tabela de preços: é usada a taxa do contrato. '):null}Aplica-se ao capital que fica em dívida. Nova prestação: <b>{scenarioBusy?'a recalcular…':scenarioQuote?fmt(scenarioQuote.proximo_valor):'—'}</b>.</small>
          {capitalRateTouched&&!rateValid(capitalRate)&&<small className="cis-collections-field-error">Taxa entre 0 e 100%, até 4 casas decimais.</small>}
         </label>}
         {flowReceived&&mode==='parcial'&&<label>Data de início da nova prestação<input type="date" value={renewStart} onChange={e=>{setRenewStart(e.target.value);setScenarioQuote(null);setConfirmReceipt(false);}}/><small>Por defeito começa no vencimento actual ({date(selectedInstallment?.['Data de Cobrança'])}) ou, se este já passou, na data do pagamento; o vencimento é calculado: início + {currentTerm||'o mesmo prazo'}.</small></label>}
@@ -554,7 +557,7 @@ export default function CollectionsDesk({token,embeddedContract,embeddedProfile,
         {quote.aviso&&<p className="cis-collections-mode-hint">{quote.origem==='historico'?'Contrato histórico (VBA). ':''}{quote.aviso}</p>}
         {!quote.registo_activo&&<div className="cis-collections-planned"><LockKeyhole size={17}/><span>Registo real ainda não activado neste servidor. A prévia está correcta, mas o pagamento não pode ser gravado.</span></div>}</div>}
        </>}
-       {opMode&&scenarioQuote&&<div className="cis-collections-quote"><div className="cis-collections-quote-title"><CheckCircle2 size={18}/><strong>Prévia calculada no servidor</strong></div>
+       {opMode&&scenarioQuote&&<div className="cis-collections-quote" style={{opacity:scenarioBusy?.55:1,transition:'opacity .15s'}} aria-busy={scenarioBusy}><div className="cis-collections-quote-title"><CheckCircle2 size={18}/><strong>Prévia calculada no servidor</strong></div>
         <dl>{([['data_pagamento','Data','d'],['valor','Valor a receber agora','m'],['ja_pago','Já pago (parciais)','m'],['juros_cobertos','Juros cobertos','m'],['amortizacao','Amortização','m'],['proximo_valor','Próximo valor a pagar','m'],['proximo_vencimento','Vencimento','d'],
           ['juros','Juros','m'],['juros_mora','Juros de mora','m'],['valor_prestacao','Valor da prestação','m'],['capital','Capital','m'],['capital_anterior','Capital anterior','m'],['juros_capitalizados','Juros capitalizados','m'],['capital_novo','Novo capital','m'],
           ['juros_anteriores','Juros anteriores','m'],['juros_periodo','Juros do novo período','m'],['taxa_tabela','Taxa da tabela (%)','t'],['taxa','Taxa aplicada (%)','t'],['juros_novos','Juros a cobrar','m'],['valor_a_pagar','Nova prestação','m'],
