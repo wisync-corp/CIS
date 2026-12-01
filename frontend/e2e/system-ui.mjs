@@ -17,7 +17,7 @@ const browser=await chromium.launch();
 for(const role of ROLES){
  const r={paginas:[],erros_js:[],api_5xx:[],api_4xx:[],avisos_ecra:[]};report.funcoes[role]=r;
  const ctx=await browser.newContext({viewport:{width:1440,height:950},locale:'pt-PT'});
- const pg=await ctx.newPage();
+ const pg=await ctx.newPage();pg.setDefaultTimeout(20000);
  pg.on('pageerror',e=>r.erros_js.push(String(e).slice(0,300)));
  pg.on('console',m=>{if(m.type()==='error'&&!/Failed to load resource|dashboard|streamlit/i.test(m.text()))r.erros_js.push('console: '+m.text().slice(0,300));});
  pg.on('response',res=>{const u=res.url();if(!u.includes('/api/'))return;const s=res.status();
@@ -31,7 +31,7 @@ for(const role of ROLES){
    if(await pg.locator('dialog[open]').count()){await pg.keyboard.press('Escape');await pg.waitForTimeout(300);}
   }};
  const screenErrors=async where=>{
-  const txt=await pg.locator('[role=alert], .cis-co-alert.bad, .cis-error').allInnerTexts().catch(()=>[]);
+  const txt=await pg.locator('[role=alert]:visible, .cis-co-alert.bad:visible, .cis-error:visible').allInnerTexts().catch(()=>[]);
   for(const t of txt){const s=t.trim();if(s&&!/instalad|não tem permissão|Sem permissão/i.test(s))r.avisos_ecra.push(where+': '+s.slice(0,200));}
  };
  // Entrada
@@ -57,7 +57,7 @@ for(const role of ROLES){
     const group=Object.entries(RH_GROUPS).find(([,pages])=>pages.includes(name))?.[0]??name;
     const side=pg.locator('.cis-side nav').getByRole('button',{name:group,exact:true});
     if(await side.count()!==1){r.erros_js.push('Grupo de RH em falta no menu: '+group);continue;}
-    const tab=pg.locator('main .rh-tabs').getByRole('tab',{name,exact:true});
+    const tab=pg.locator('main .rh-tabs:visible').getByRole('tab',{name,exact:true});
     const item={click:async()=>{await side.click();await pg.waitForTimeout(200);if(group!==name){
      if(await tab.count()!==1)throw new Error('Separador de RH em falta: '+name);await tab.click();}}};
     const api=pg.waitForResponse(res=>res.url().includes('/api/cis/rh/')&&res.request().method()==='GET',{timeout:15000}).catch(()=>null);
@@ -69,9 +69,10 @@ for(const role of ROLES){
    }
   }
   // Separadores da página (ex.: Visão geral | Dashboard, Mutuários | Lista negra, avisos)
-  const tabs=pg.locator('main [role=tablist]:not([aria-label="Tipo de aviso"]) [role=tab]');
+  // As páginas visitadas ficam montadas e escondidas: só contam os separadores visíveis.
+  const tabs=pg.locator('main [role=tablist]:visible:not([aria-label="Tipo de aviso"]) [role=tab]:visible');
   const nt=await tabs.count();
-  for(let i=0;i<nt;i++){const t=(await tabs.nth(i).innerText()).trim();await tabs.nth(i).click().catch(()=>{});await settle();
+  for(let i=0;i<nt;i++){const t=(await tabs.nth(i).innerText()).trim();await tabs.nth(i).click({timeout:10000}).catch(()=>{});await settle();
    r.paginas.push(label+' › '+t);await screenErrors(label+' › '+t);await shot(label+'-'+t);}
   if(label==='Definições'){
    const secs=await pg.locator('.cis-settings-nav button').allInnerTexts();
