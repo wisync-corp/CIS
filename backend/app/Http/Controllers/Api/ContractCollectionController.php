@@ -91,8 +91,7 @@ final class ContractCollectionController extends Controller
         $due=self::date($row->{'Data de Cobrança'},'Data de cobrança');
         $start=self::date($row->{'Data de Inicio'},'Data de início');
         $delay=max(0,(int)$due->diffInDays($today,false));
-        // Juro variável corre do início até ao vencimento; depois disso o atraso paga mora (como no contrato).
-        $days=max(0,(int)$start->diffInDays($today->lessThan($due)?$today:$due,false));
+        $days=max(0,(int)$start->diffInDays($today,false));
         $variable=in_array((string)$row->{'Tipo de Juro'},['Variável','Variavel'],true);
         $rate=(float)$row->{'% de Juro'};
         $fineRate=(float)($row->{'% de Multa'}??0);
@@ -118,7 +117,7 @@ final class ContractCollectionController extends Controller
             if ($variable) {
                 $interestC=(int)round($capitalC*$rate/100*$days);
                 $baseC=$capitalC+$interestC;
-                $avisos[]='Juro variável: capital × taxa × '.$days.' dia(s), do início '.($today->lessThan($due)?'até hoje':'até ao vencimento (depois disso aplica-se a mora)').'.';
+                $avisos[]='Juro variável recalculado à data de hoje: capital × taxa × '.$days.' dia(s).';
             } else {
                 $interestC=CashAccountLedger::legacyCents($row->{'Valor de Juros'});
                 $baseC=CashAccountLedger::legacyCents($row->{'Valor a Pagar'});

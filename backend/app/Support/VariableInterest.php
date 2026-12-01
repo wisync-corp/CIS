@@ -4,8 +4,7 @@ namespace App\Support;
 use App\Services\LegacyContractPricing;
 
 /**
- * Juro variável à data: capital × taxa diária × dias desde o desembolso (Data de Inicio) até hoje,
- * sem passar do vencimento (Data de Cobrança): depois do vencimento o atraso paga mora, como no contrato.
+ * Juro variável à data: capital × taxa diária × dias desde o desembolso (Data de Inicio).
  * A mesma conta da cobrança (ContractCollectionController::quote), para que o Extracto, a Visão geral
  * e os avisos mostrem o valor actualizado em vez do valor gravado na criação do contrato.
  *  - contratos CIS (Estratégia de Cálculo preenchida): meticais inteiros, para cima; valor = Amortização + juros;
@@ -28,9 +27,7 @@ final class VariableInterest
     {
         $start = substr((string) ($r->{'Data de Inicio'} ?? ''), 0, 10);
         if ($start === '') return 0;
-        $due = substr((string) ($r->{'Data de Cobrança'} ?? ''), 0, 10);
-        $end = $due !== '' && $due < $today ? $due : $today;
-        return max(0, (int) \Carbon\CarbonImmutable::parse($start)->diffInDays(\Carbon\CarbonImmutable::parse($end), false));
+        return max(0, (int) \Carbon\CarbonImmutable::parse($start)->diffInDays(\Carbon\CarbonImmutable::parse($today), false));
     }
 
     /** @return array{juros: float, valor: float, dias: int} em MT, à data $today */
@@ -52,7 +49,7 @@ final class VariableInterest
     public static function dueSql(string $today): string
     {
         abort_unless(preg_match('/^\d{4}-\d{2}-\d{2}$/', $today) === 1, 500);
-        $d = "GREATEST(0, DATEDIFF(LEAST('$today', COALESCE(DATE(`Data de Cobrança`), '$today')), `Data de Inicio`))";
+        $d = "GREATEST(0, DATEDIFF('$today', `Data de Inicio`))";
         $cis = "(`Estratégia de Cálculo` IS NOT NULL AND TRIM(`Estratégia de Cálculo`) <> '')";
         $cap = "(CASE WHEN COALESCE(`Capital`,0) > 0 THEN `Capital` ELSE COALESCE(`Quantia Creditada`,0) END)";
         $var = "(CASE WHEN $cis THEN COALESCE(`Amortização`,0) + CEIL(`Capital` * `% de Juro` / 100 * $d - 0.000000001)"
