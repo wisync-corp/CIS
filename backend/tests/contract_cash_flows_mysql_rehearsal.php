@@ -1754,7 +1754,7 @@ $januaryRh=['period'=>'2027-01'];
 $rhPay->openPeriod(req('/x',$januaryRh,$user));
 $rh->parameter(req('/x',['code'=>'DIAS_TRABALHADOS_MODO','value'=>'dias_uteis','effective_from'=>'2027-01-01']+$rhParam,$user));
 $calendar2026=['year'=>2026,'reason'=>'Calendário fictício','holidays'=>[
-    ['date'=>'2026-12-25','name'=>'Feriado de ensaio'],['date'=>'2026-12-26','name'=>'Feriado ao sábado']]];
+    ['date'=>'2026-03-11','name'=>'Feriado de ensaio de férias'],['date'=>'2026-12-25','name'=>'Feriado de ensaio'],['date'=>'2026-12-26','name'=>'Feriado ao sábado']]];
 $rh->calendar(req('/x',$calendar2026,$user));
 ok(data($rhPay->generate(req('/x',$januaryRh,$user)))['created']===0,'período entre anos exige os calendários em falta');
 $janFest=['date'=>'2027-01-01','name'=>'Feriado de ensaio'];
@@ -1802,6 +1802,9 @@ ok(status(fn()=>$rhRecords->decideTerms(req('/x',['revision'=>1,'decision'=>'apr
 $crossLeave=data($rhRecords->record(req('/x',['employee_id'=>$other,'reference_date'=>'2026-02-27','end'=>'2026-03-02'],$user),'ferias'))['id'];
 $leaveMap=collect(data($rhRecords->monthlyMap(req('/x',['kind'=>'ferias','month'=>'2026-03'],$user)))['items']);
 ok($leaveMap->firstWhere('id',$l1)['status']==='aprovado'
+    && $leaveMap->firstWhere('id',$l1)['calendar_days']===6
+    && $leaveMap->firstWhere('id',$l1)['leave_days']===5
+    && $leaveMap->firstWhere('id',$l1)['holidays']===['2026-03-11']
     && $leaveMap->firstWhere('id',$crossLeave)['start']==='2026-02-27',
     'mapa de férias inclui pedidos que atravessam o mês e mostra o estado');
 $planIn=['employee_id'=>$created,'reference_date'=>'2027-02-01','salary_base'=>'1000',
