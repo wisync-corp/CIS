@@ -122,7 +122,7 @@ try {
         echo "Conferência concluída. As prestações foram gravadas com histórico de rectificação.\n";
     }
 } catch (Throwable $error) {
-    fwrite(STDERR, $error->getMessage().PHP_EOL);
+    file_put_contents('php://stderr', $error->getMessage().PHP_EOL);
     exit(1);
 }
 PHP
