@@ -46,7 +46,7 @@ try {
                 'As referências das prestações não correspondem ao extracto conferido.');
         }
 
-        $movements = $db->table('Extracto')->where('Contracto', $number)->orderBy('Nr')->lockForUpdate()->get();
+        $movements = $db->table('Extracto')->where('Contracto', $number)->orderBy('Nr')->get();
         $expected = [
             1397 => ['2026-09-17', 300000],
             1410 => ['2026-10-02', 160000],
