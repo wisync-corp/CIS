@@ -94,13 +94,25 @@ final class RhRecordsController extends Controller
         $end=\Carbon\CarbonImmutable::parse($start)->endOfMonth()->toDateString();
         $query=DB::table('cis_rh_records as r')->join('cis_rh_employees as e','e.id','=','r.employee_id');
         if ($data['kind']==='ferias') {
+            $year=(int)substr($start,0,4);
+            $calendars=Schema::hasTable('cis_rh_holiday_calendars')
+                ? DB::table('cis_rh_holiday_calendars')->where('year',$year)->orderByDesc('id')->get()
+                    ->unique('company')->keyBy('company')
+                : collect();
             $items=$query->where('r.kind','ferias')->where('r.reference_date','<=',$end)
                 ->where('r.details->end','>=',$start)->orderBy('r.reference_date')->orderBy('e.name')->orderBy('r.id')
-                ->get(['r.id','r.reference_date','r.details','r.review_status','e.code','e.name'])
-                ->map(function ($row) {
+                ->get(['r.id','r.reference_date','r.details','r.review_status','e.code','e.name','e.company'])
+                ->map(function ($row) use ($calendars,$start,$end) {
                     $details=json_decode($row->details,true,512,JSON_THROW_ON_ERROR);
+                    $from=max($start,$row->reference_date);
+                    $to=min($end,$details['end']);
+                    $calendar=$calendars->get($row->company)??$calendars->get('');
+                    $holidays=$calendar?collect(json_decode($calendar->holidays,true,512,JSON_THROW_ON_ERROR))
+                        ->pluck('date')->filter(fn ($date)=>$date>=$from&&$date<=$to)->unique()->values()->all():[];
+                    $calendarDays=(int)\Carbon\CarbonImmutable::parse($from)->diffInDays(\Carbon\CarbonImmutable::parse($to))+1;
                     return ['id'=>$row->id,'code'=>$row->code,'name'=>$row->name,'start'=>$row->reference_date,
-                        'end'=>$details['end'],'status'=>$row->review_status??'pendente'];
+                        'end'=>$details['end'],'status'=>$row->review_status??'pendente','calendar_days'=>$calendarDays,
+                        'holidays'=>$holidays,'leave_days'=>$calendar?$calendarDays-count($holidays):null];
                 });
         } else {
             $items=$query->join('cis_rh_records as p','p.id','=','r.parent_id')

@@ -63,7 +63,7 @@ export default function RhSettingsDesk({token}:{token:string}){
     {['jornada','remuneracoes','impostos','contratos','ferias'].includes(area)&&<ParamArea key={area} token={token} area={area} data={data} onSaved={saved}/>}
     {area==='impostos'&&<IrpsTables token={token} tables={data.tax_tables} onSaved={saved}/>}
     {area==='contratos'&&<ContractTypes token={token}/>}
-    {area==='ferias'&&<section className="rh-sec"><div className="rh-sec-head"><strong>Calendário de feriados</strong><small>O calendário de uma empresa substitui o geral nesse ano; os dias úteis da folha usam-no.</small></div><RhHolidayCalendar token={token}/></section>}
+    {area==='ferias'&&<section className="rh-sec"><div className="rh-sec-head"><strong>Calendário de feriados</strong><small>O calendário específico substitui o geral para o mesmo ano. Os feriados nele registados são excluídos dos dias de férias.</small></div><RhHolidayCalendar token={token}/><details className="rh-details"><summary>Referência legal sobre férias remuneradas</summary><ul><li>12 dias no primeiro ano de trabalho efectivo e 30 dias nos anos seguintes.</li><li>Nos contratos a prazo certo de mais de 3 meses e menos de um ano, um dia por mês de serviço efectivo.</li><li>As férias contam em dias de calendário, com exclusão dos feriados. As excepções por doença certificada exigem registo próprio.</li><li>A acumulação por acordo escrito está sujeita aos limites legais.</li></ul><p className="rh-note">Lei n.º 13/2023, artigos 107, 108, 110 e 111.</p></details></section>}
     {area==='departamentos'&&<section className="rh-sec"><RhDepartments token={token}/></section>}
     {area==='vigentes'&&<Resolver token={token} data={data}/>}
     {area==='permissoes'&&<Permissions/>}

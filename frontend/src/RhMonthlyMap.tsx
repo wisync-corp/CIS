@@ -5,7 +5,7 @@ const API=import.meta.env.VITE_API_URL||'/api';
 const dayMs=86400000;
 const week=['Seg','Ter','Qua','Qui','Sex','Sáb','Dom'];
 type Person={id:number;name:string;code:string};
-type Leave=Person&{start:string;end:string;status:'pendente'|'aprovado'|'rejeitado'};
+type Leave=Person&{start:string;end:string;status:'pendente'|'aprovado'|'rejeitado';calendar_days:number;holidays:string[];leave_days:number|null};
 type Installment=Person&{plan:number;due:string;amount_cents:number;paid_on:string|null;payment_reference:string|null};
 const iso=(d:Date)=>d.toISOString().slice(0,10);
 const localToday=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Africa/Maputo'}).format(new Date());
@@ -50,10 +50,10 @@ function LeaveMap({month,rows}:{month:string;rows:Leave[]}){
  const [status,setStatus]=useState<'todos'|Leave['status']>('todos');
  const first=new Date(month+'-01T00:00:00Z');
  const last=new Date(Date.UTC(first.getUTCFullYear(),first.getUTCMonth()+1,0));
- const start=iso(first),end=iso(last),days=last.getUTCDate();
+ const days=last.getUTCDate();
  const offset=(first.getUTCDay()+6)%7;
  const filtered=rows.filter(row=>status==='todos'||row.status===status);
- const visible=selected?filtered.filter(row=>row.start<=selected&&row.end>=selected):filtered;
+ const visible=selected?filtered.filter(row=>row.start<=selected&&row.end>=selected&&!row.holidays.includes(selected)):filtered;
  return <>
   <div className="rh-map-stats">
    {(['aprovado','pendente','rejeitado'] as const).map(k=><div key={k}><Badge state={k}/> <strong>{rows.filter(row=>row.status===k).length}</strong></div>)}
@@ -72,7 +72,7 @@ function LeaveMap({month,rows}:{month:string;rows:Leave[]}){
    {Array.from({length:offset},(_,i)=><span key={'space'+i} aria-hidden="true"/>)}
    {Array.from({length:days},(_,i)=>{
     const value=iso(new Date(first.getTime()+i*dayMs));
-    const count=filtered.filter(row=>row.start<=value&&row.end>=value).length;
+    const count=filtered.filter(row=>row.start<=value&&row.end>=value&&!row.holidays.includes(value)).length;
     return <button key={value} type="button" className="cis-edit-action" aria-pressed={selected===value}
      aria-label={date(value)+' · '+count+' pedido(s)'} onClick={()=>setSelected(selected===value?null:value)}>
      {i+1}{count>0&&<small>{count}</small>}
@@ -80,13 +80,11 @@ function LeaveMap({month,rows}:{month:string;rows:Leave[]}){
    })}
   </div>
   <div className="cis-table-scroll"><table className="rh-table">
-   <thead><tr><th>Colaborador</th><th>Início</th><th>Fim</th><th>Dias corridos no mês</th><th>Estado</th></tr></thead>
-   <tbody>{visible.length?visible.map(row=>{
-    const from=row.start>start?row.start:start,to=row.end<end?row.end:end;
-    const total=Math.round((Date.parse(to)-Date.parse(from))/dayMs)+1;
-    return <tr key={row.id}><td><strong>{row.name}</strong> · {row.code}</td><td>{date(row.start)}</td>
-     <td>{date(row.end)}</td><td>{total}</td><td><Badge state={row.status}/></td></tr>;
-   }):<tr><td colSpan={5}>Sem pedidos para o período e estado escolhidos.</td></tr>}</tbody>
+   <thead><tr><th>Colaborador</th><th>Início</th><th>Fim</th><th>Dias corridos</th><th>Feriados</th><th>Dias de férias no mês</th><th>Estado</th></tr></thead>
+   <tbody>{visible.length?visible.map(row=><tr key={row.id}><td><strong>{row.name}</strong> · {row.code}</td><td>{date(row.start)}</td>
+    <td>{date(row.end)}</td><td>{row.calendar_days}</td><td>{row.leave_days===null?'—':row.holidays.length}</td>
+    <td>{row.leave_days??'Calendário por configurar'}</td><td><Badge state={row.status}/></td></tr>)
+    :<tr><td colSpan={7}>Sem pedidos para o período e estado escolhidos.</td></tr>}</tbody>
   </table></div>
  </>;
 }
