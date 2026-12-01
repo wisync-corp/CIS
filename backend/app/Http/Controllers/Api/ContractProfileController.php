@@ -79,9 +79,18 @@ final class ContractProfileController extends Controller
         foreach (self::CONTRACT_FIELDS as $field) {
             if (array_key_exists($field, $first)) $detail[$field] = $first[$field];
         }
-        $payments = $rows->map(function ($row) {
+        $today = now('Africa/Maputo')->toDateString();
+        $payments = $rows->map(function ($row) use ($today) {
             $line = (array)$row;
-            return array_intersect_key($line, array_flip(self::PAYMENT_FIELDS));
+            $out = array_intersect_key($line, array_flip(self::PAYMENT_FIELDS));
+            // Juro variável em aberto: valor de hoje (taxa × dias desde o início), igual ao Extracto e à cobrança.
+            if (\App\Support\VariableInterest::isVariable($row) && in_array((string)($row->Estado ?? ''), ['Pendente', 'Pagamento Atrasado'], true)) {
+                $v = \App\Support\VariableInterest::toDate($row, $today);
+                $out['juros_hoje'] = number_format($v['juros'], 2, '.', '');
+                $out['valor_hoje'] = number_format($v['valor'], 2, '.', '');
+                $out['dias_variavel'] = $v['dias'];
+            }
+            return $out;
         })->values();
         // Conta da Caixa de onde saiu o desembolso (lançamento «Saídas» do contrato).
         $desembolso = null;

@@ -1945,6 +1945,13 @@ ok($rfPrev['capital']==='1200.00','reforço aceite com «Tipo de Juro» = «Fixa
 $rvOrd=$mk(['Nr do Contracto'=>'RV-001','Tipo de Juro'=>'Variável']);
 ok(status(fn()=>$CCx->creditChange(req('/x',['operacao'=>'reforco','ordem'=>$rvOrd,'valor'=>'200.00','taxa'=>15],$admin),'RV-001'))===409,'reforço continua recusado em juro variável');
 
+echo "\n== Ficha do contrato com juro variável mostra o valor de hoje (como o Extracto)\n";
+$vf=$mk(['Nr do Contracto'=>'VAR-002','Tipo de Juro'=>'Variável','% de Juro'=>1,'Capital'=>22000,'Amortização'=>22000,'Quantia Creditada'=>22000,
+    'Valor de Juros'=>10780,'Valor a Pagar'=>32780,'Estado'=>'Pagamento Atrasado','Data de Inicio'=>now($tz)->subDays(67)->toDateString(),'Data de Cobrança'=>now($tz)->subDays(37)->toDateString()]);
+$fv=collect(data((new \App\Http\Controllers\Api\ContractProfileController())->show(req('/x',[],$admin),'VAR-002'))['installments'])->first();
+ok(($fv['valor_hoje']??null)==='36740.00' && ($fv['juros_hoje']??null)==='14740.00' && ($fv['dias_variavel']??null)===67 && (float)$fv['Valor a Pagar']===32780.0,
+    'ficha: 22 000 + 14 740 (67 dias × 1%) = 36 740 hoje; valor gravado continua 32 780');
+
 } catch (\Throwable $e) {
     fwrite(STDERR,"ERRO NÃO ESPERADO: ".get_class($e).': '.$e->getMessage()."\n".$e->getTraceAsString()."\n");
     exit(2);

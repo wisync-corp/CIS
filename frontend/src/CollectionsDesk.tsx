@@ -205,20 +205,24 @@ export default function CollectionsDesk({token,embeddedContract,embeddedProfile,
  // No cadastro antigo, prestações por pagar trazem às vezes «Valor Pago» igual ao valor devido (não é
  // pagamento: o Extracto não o tem). Só conta como pago o que está liquidado ou é pagamento parcial.
  const paidValue=(r:Row)=>!isPending(r)||/parcial/i.test(text(r['Situação de Pagamento']))?num(r['Valor Pago']):0;
+ // Juro variável em aberto: o servidor envia o valor de hoje (taxa × dias desde o início), como no Extracto.
+ const dueNow=(r:Row)=>r.valor_hoje!=null&&r.valor_hoje!==''?num(r.valor_hoje):num(r['Valor a Pagar']);
+ const interestNow=(r:Row)=>r.juros_hoje!=null&&r.juros_hoje!==''?r.juros_hoje:r['Valor de Juros'];
+ const varNote=(r:Row)=>r.dias_variavel!=null?String(r.dias_variavel)+' dias × '+text(r['% de Juro']??profile?.contract['% de Juro'])+'% até hoje':'';
  const totals=useMemo(()=>{
   const sum=(key:string,filter:(r:Row)=>boolean=()=>true)=>rows.filter(filter).reduce((s,r)=>s+num(r[key]),0);
   return {
-   pending:sum('Valor a Pagar',isPending),
+   pending:rows.filter(isPending).reduce((s,r)=>s+dueNow(r),0),
    paid:rows.reduce((s,r)=>s+paidValue(r),0),
    added:paidRows.reduce((s,r)=>s+num(r['Valor de Juros'])+num(r['Valor de Multa']),0),
-   gross:sum('Valor a Pagar',isPending)+rows.reduce((s,r)=>s+paidValue(r),0),
+   gross:rows.filter(isPending).reduce((s,r)=>s+dueNow(r),0)+rows.reduce((s,r)=>s+paidValue(r),0),
    late:rows.filter(r=>text(r.Estado)==='Pagamento Atrasado').length,
    next:[...pending].filter(r=>text(r['Data de Cobrança']).slice(0,10)>=today()).sort((a,b)=>text(a['Data de Cobrança']).localeCompare(text(b['Data de Cobrança'])))[0]
   };
  },[rows,paidRows]);
  const datePayment=payDate;
  const payDateOk=/^\d{4}-\d{2}-\d{2}$/.test(payDate)&&payDate<=today();
- const expected=num(selectedInstallment?.['Valor a Pagar']);
+ const expected=selectedInstallment?dueNow(selectedInstallment):0;
  const interests=num(selectedInstallment?.['Valor de Juros']);
  const partialNum=Number(paymentAmount.trim().replace(',','.'));
  const partialValid=/^\d+(?:[.,]\d{1,2})?$/.test(paymentAmount.trim())&&Number.isFinite(partialNum)&&partialNum>0;
@@ -454,7 +458,7 @@ export default function CollectionsDesk({token,embeddedContract,embeddedProfile,
       <div className="cis-collections-sectionhead"><div><h3>Prestações por receber</h3><p>Escolha a prestação que pretende tratar. O sistema verifica o estado do contrato e da prestação antes de abrir o formulário.</p></div><span>{pending.length} pendentes</span></div>
       {contractClosed&&<div className="cis-collections-risk"><LockKeyhole size={16}/> Contrato com estado «{situacaoContrato(contractStatus)}». Não é permitido iniciar nova cobrança nesta ficha.</div>}
       <div className="cis-collections-overview-list">{rows.map(row=><div className="cis-collections-overview-row" key={String(row.Ordem)}>
-       <div className="cis-collections-overview-id"><span>Prestação {text(row['Nº da Parcela'])}</span><strong>{fmt(row['Valor a Pagar'])}</strong>{String(row['Situação de Pagamento']??'').toLowerCase().includes('parcial')&&<small className="cis-collections-partial">Pago {fmt(row['Valor Pago'])} · saldo {fmt(num(row['Valor a Pagar'])-num(row['Valor Pago']))}</small>}</div>
+       <div className="cis-collections-overview-id"><span>Prestação {text(row['Nº da Parcela'])}</span><strong>{fmt(String(dueNow(row)))}</strong>{varNote(row)&&<small className="cis-collections-partial">{varNote(row)}</small>}{String(row['Situação de Pagamento']??'').toLowerCase().includes('parcial')&&<small className="cis-collections-partial">Pago {fmt(row['Valor Pago'])} · saldo {fmt(String(dueNow(row)-num(row['Valor Pago'])))}</small>}</div>
        <div className="cis-collections-overview-meta"><span>Vencimento: {date(row['Data de Cobrança'])}</span><span className={isPending(row)?'pending':'settled'}>{estadoPrestacao(row.Estado)} · {text(row['Situação de Pagamento'])}</span></div>
        <button type="button" disabled={!installmentEligible(row)||!can('cobrancas')} onClick={()=>{chooseOrd(String(row.Ordem));setView('tratamento');}}>
         {!can('cobrancas')?<><LockKeyhole size={14}/> Sem permissão</>:installmentEligible(row)?<>Efectuar pagamento <ArrowRight size={15}/></>:<><LockKeyhole size={14}/> Indisponível</>}
@@ -473,17 +477,17 @@ export default function CollectionsDesk({token,embeddedContract,embeddedProfile,
       <div className="cis-collections-panel">
        <div className="cis-collections-sectionhead"><div><h3>1. Prestação em tratamento</h3><p>Os dados abaixo são exclusivos da prestação seleccionada.</p></div><span>{text(selectedInstallment?.Estado)}</span></div>
        {selectedInstallment&&<>
-        <div className="cis-collections-focus-amount"><small>Valor previsto para esta prestação</small><strong>{fmt(selectedInstallment['Valor a Pagar'])}</strong><span>Vencimento: {date(selectedInstallment['Data de Cobrança'])}</span></div>
+        <div className="cis-collections-focus-amount"><small>{varNote(selectedInstallment)?'Valor desta prestação hoje (juro variável: '+varNote(selectedInstallment)+')':'Valor previsto para esta prestação'}</small><strong>{fmt(String(dueNow(selectedInstallment)))}</strong><span>Vencimento: {date(selectedInstallment['Data de Cobrança'])}</span></div>
         <dl className="cis-collections-focus-lines">
          <div><dt>Estado</dt><dd>{estadoPrestacao(selectedInstallment.Estado)}</dd></div>
          <div><dt>Situação</dt><dd>{text(selectedInstallment['Situação de Pagamento'])}</dd></div>
          <div><dt>Valor já pago</dt><dd>{fmt(String(paidValue(selectedInstallment)))}</dd></div>
-         <div><dt>Juros previstos</dt><dd>{fmt(selectedInstallment['Valor de Juros'])}</dd></div>
+         <div><dt>{varNote(selectedInstallment)?'Juros até hoje':'Juros previstos'}</dt><dd>{fmt(interestNow(selectedInstallment))}</dd></div>
         </dl>
         <details className="cis-collections-technical"><summary>Ver composição financeira e taxas</summary>
          <dl><div><dt>Capital</dt><dd>{fmt(selectedInstallment.Capital)}</dd></div>
           <div><dt>Amortização</dt><dd>{fmt(selectedInstallment['Amortização'])}</dd></div>
-          <div><dt>Juros</dt><dd>{fmt(selectedInstallment['Valor de Juros'])}</dd></div>
+          <div><dt>Juros</dt><dd>{fmt(interestNow(selectedInstallment))}</dd></div>{varNote(selectedInstallment)&&<div><dt>Juros gravados no contrato</dt><dd>{fmt(selectedInstallment['Valor de Juros'])}</dd></div>}
           <div><dt>Juros de mora registados</dt><dd>{fmt(selectedInstallment['Valor de Multa'])}</dd></div>
           <div><dt>Taxa de juro</dt><dd>{text(profile.contract['% de Juro'])}</dd></div>
           <div><dt>Taxa de juros de mora</dt><dd>{text(profile.contract['% de Multa'])}</dd></div>
