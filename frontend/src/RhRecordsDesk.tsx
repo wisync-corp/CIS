@@ -1,3 +1,4 @@
+import RhMonthlyMap from './RhMonthlyMap';
 import RhEmployeeProfile from './RhEmployeeProfile';
 import {useCan} from './perms';
 import {useEffect,useState,type FormEvent,type ReactNode} from 'react';
@@ -280,6 +281,7 @@ export default function RhRecordsDesk({token,section,onNavigate,onOpen}:{token:s
     <table><thead><tr><th>Vencimento</th><th>Valor</th></tr></thead><tbody>{plan.installments.map(row=><tr key={row.date}><td>{row.date}</td><td>{mt(String(row.cents/100))}</td></tr>)}</tbody></table></div>}
    <div className="cis-prop-actions"><button type="submit" className="primary" disabled={busy||(!worker&&!chosen)}>{section==='indemnizacoes'?(plan?'Guardar plano':'Calcular prévia'):'Guardar'}</button><button type="button" disabled={busy} onClick={()=>setEditing(false)}>Cancelar</button></div>
   </form>}
+  {(section==='ferias'||section==='indemnizacoes')&&<RhMonthlyMap key={section} token={token} kind={section} revision={rev}/>}
   {data&&!employeeProfile&&<>
    {worker&&<div className="rh-summary">
     {([[Users,'Colaboradores',data.totals.colaboradores??list.length,'no cadastro'],

@@ -83,6 +83,43 @@ final class RhRecordsController extends Controller
         return $code;
     }
 
+    public function monthlyMap(Request $r)
+    {
+        $this->gate($r);
+        $data=$r->validate([
+            'month'=>['required','date_format:Y-m'],
+            'kind'=>['required','in:ferias,indemnizacoes'],
+        ]);
+        $start=$data['month'].'-01';
+        $end=\Carbon\CarbonImmutable::parse($start)->endOfMonth()->toDateString();
+        $query=DB::table('cis_rh_records as r')->join('cis_rh_employees as e','e.id','=','r.employee_id');
+        if ($data['kind']==='ferias') {
+            $items=$query->where('r.kind','ferias')->where('r.reference_date','<=',$end)
+                ->where('r.details->end','>=',$start)->orderBy('r.reference_date')->orderBy('e.name')->orderBy('r.id')
+                ->get(['r.id','r.reference_date','r.details','r.review_status','e.code','e.name'])
+                ->map(function ($row) {
+                    $details=json_decode($row->details,true,512,JSON_THROW_ON_ERROR);
+                    return ['id'=>$row->id,'code'=>$row->code,'name'=>$row->name,'start'=>$row->reference_date,
+                        'end'=>$details['end'],'status'=>$row->review_status??'pendente'];
+                });
+        } else {
+            $items=$query->join('cis_rh_records as p','p.id','=','r.parent_id')
+                ->where('r.kind','prestacoes')->where('p.kind','indemnizacoes')
+                ->where(function ($q) use ($start,$end) {
+                    $q->whereBetween('r.reference_date',[$start,$end])
+                        ->orWhereBetween('r.details->paid_on',[$start,$end]);
+                })->orderBy('r.reference_date')->orderBy('r.id')
+                ->get(['r.id','r.parent_id','r.reference_date','r.details','e.code','e.name'])
+                ->map(function ($row) {
+                    $details=json_decode($row->details,true,512,JSON_THROW_ON_ERROR);
+                    return ['id'=>$row->id,'plan'=>$row->parent_id,'code'=>$row->code,'name'=>$row->name,
+                        'due'=>$row->reference_date,'amount_cents'=>(int)round((float)$details['amount']*100),
+                        'paid_on'=>$details['paid_on']??null,'payment_reference'=>$details['payment_reference']??null];
+                });
+        }
+        return response()->json(['items'=>$items])->header('Cache-Control','no-store, private');
+    }
+
     public function index(Request $r)
     {
         $this->gate($r);
