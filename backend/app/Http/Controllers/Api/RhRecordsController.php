@@ -183,21 +183,46 @@ final class RhRecordsController extends Controller
         }
         if (($filters['kind']??null)==='indemnizacoes' && $records) {
             $parts=DB::table('cis_rh_records')->where('kind','prestacoes')->whereIn('parent_id',$records->pluck('id'))
-                ->get(['parent_id','details'])->groupBy('parent_id');
+                ->orderBy('reference_date')->orderBy('id')->get(['id','parent_id','reference_date','revision','details'])->groupBy('parent_id');
             $records->through(function ($row) use ($parts) {
-                $planned=0;$paid=0;
+                $planned=0;$paid=0;$list=[];
                 foreach ($parts->get($row->id,collect()) as $part) {
                     $details=json_decode($part->details,true,512,JSON_THROW_ON_ERROR);
                     $amount=(int)round((float)$details['amount']*100);
                     $planned+=$amount;
                     if (isset($details['paid_on'])) $paid+=$amount;
+                    // Prestações do plano para a lista (abrir o plano e registar pagamentos sem mudar de página).
+                    $list[]=['id'=>(int)$part->id,'reference_date'=>$part->reference_date,'revision'=>(int)$part->revision,'details'=>$details];
                 }
                 $row->payment_totals=['planned'=>$planned,'paid'=>$paid,
                     'balance'=>(int)round((float)$row->details['amount']*100)-$paid];
+                $row->installments=$list;
                 return $row;
             });
         }
-        return response()->json(['employees'=>$employees,'records'=>$records,'totals'=>[
+        $indemnity=null;
+        if (($filters['kind']??null)==='indemnizacoes') {
+            // Resumo de todas as indemnizações (não só da página): planeado, pago, saldo, vencidas e a vencer este mês.
+            $today=now('Africa/Maputo')->toDateString();$month=substr($today,0,7);
+            $cents=fn ($d)=>(int)round((float)(json_decode($d,true,512,JSON_THROW_ON_ERROR)['amount']??0)*100);
+            $parents=DB::table('cis_rh_records')->where('kind','indemnizacoes')->get(['id','details']);
+            $all=DB::table('cis_rh_records')->where('kind','prestacoes')->whereNotNull('parent_id')->get(['parent_id','reference_date','details']);
+            $indemnity=['total'=>$parents->count(),'liquidadas'=>0,'planeado'=>0,'pago'=>0,'saldo'=>0,
+                'vencidas'=>['n'=>0,'valor'=>0],'este_mes'=>['n'=>0,'valor'=>0]];
+            $paidBy=[];
+            foreach ($all as $p) {
+                $d=json_decode($p->details,true,512,JSON_THROW_ON_ERROR);$v=(int)round((float)($d['amount']??0)*100);
+                if (isset($d['paid_on'])) { $indemnity['pago']+=$v; $paidBy[$p->parent_id]=($paidBy[$p->parent_id]??0)+$v; continue; }
+                if ($p->reference_date<$today) { $indemnity['vencidas']['n']++; $indemnity['vencidas']['valor']+=$v; }
+                elseif (substr($p->reference_date,0,7)===$month) { $indemnity['este_mes']['n']++; $indemnity['este_mes']['valor']+=$v; }
+            }
+            foreach ($parents as $p) {
+                $v=$cents($p->details);$indemnity['planeado']+=$v;
+                if ($v-($paidBy[$p->id]??0)<=0) $indemnity['liquidadas']++;
+            }
+            $indemnity['saldo']=$indemnity['planeado']-$indemnity['pago'];
+        }
+        return response()->json(['employees'=>$employees,'records'=>$records,'indemnity_summary'=>$indemnity,'totals'=>[
             'colaboradores'=>DB::table('cis_rh_employees')->count(),
             'colaboradores_activos'=>DB::table('cis_rh_employees')->where('status','activo')->count(),
             ...DB::table('cis_rh_records')->selectRaw('kind, COUNT(*) AS total')->groupBy('kind')->pluck('total','kind')->all(),
