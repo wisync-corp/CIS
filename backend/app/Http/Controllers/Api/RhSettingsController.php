@@ -151,6 +151,7 @@ final class RhSettingsController extends Controller
     {
         $this->authorizeSettings($request);
         $money=['required','numeric','min:0','max:9999999999','decimal:0,2'];
+        $dependent=['present','nullable',...array_slice($money,1)];
         $data=$request->validate([
             'effective_from'=>['required','date_format:Y-m-d'],
             'reason'=>['required','string','max:255'],
@@ -159,7 +160,7 @@ final class RhSettingsController extends Controller
             'scales.*.lower'=>$money,
             'scales.*.upper'=>['present','nullable','numeric','min:0','max:9999999999','decimal:0,2'],
             'scales.*.coefficient'=>['required','numeric','min:0','max:1','decimal:0,8'],
-            'scales.*.d0'=>$money,'scales.*.d1'=>$money,'scales.*.d2'=>$money,'scales.*.d3'=>$money,'scales.*.d4'=>$money,
+            'scales.*.d0'=>$dependent,'scales.*.d1'=>$dependent,'scales.*.d2'=>$dependent,'scales.*.d3'=>$dependent,'scales.*.d4'=>$dependent,
         ]);
         $rows=array_values($data['scales']);
         usort($rows,fn ($a,$b)=>(float)$a['lower']<=>(float)$b['lower']);
