@@ -86,18 +86,39 @@ try {
             echo "Rectificação já aplicada. Saldo final: 3.937,50 MT.\n";
             return;
         }
-        $require($matches($rows[836], ['Valor Pago' => 1600, 'Valor de Juros' => 600])
-            && $matches($rows[843], ['Capital' => 3500, 'Valor Pago' => 2500, 'Valor de Juros' => 875])
-            && in_array($cents($rows[843]->{'Valor a Pagar'}), [437500, 250000], true)
-            && $matches($rows[862], ['Valor de Juros' => 468.75, 'Valor a Pagar' => 2343.75])
-            && $cents($rows[862]->{'Valor Pago'}) === 0
-            && $cents($rows[843]->{'Valor de Multa'}) === 0
-            && $cents($rows[862]->{'Valor de Multa'}) === 0
-            && trim((string) ($rows[862]->{'Estratégia de Cálculo'} ?? '')) === ''
-            && !str_starts_with(mb_strtolower(trim((string) $rows[862]->{'Tipo de Juro'})), 'vari')
-            && empty($rows[862]->{'Data de Pagamento'})
-            && substr((string) $rows[862]->{'Data de Cobrança'}, 0, 10) === '2026-12-09',
-            'As prestações já não apresentam os valores esperados. Alteração cancelada.');
+        $checks = [
+            836 => ['Valor Pago' => [1600], 'Valor de Juros' => [600]],
+            843 => ['Capital' => [3500], 'Valor Pago' => [2500], 'Valor de Juros' => [875],
+                'Valor a Pagar' => [4375, 2500], 'Valor de Multa' => [0]],
+            862 => ['Valor de Juros' => [468.75], 'Valor a Pagar' => [2343.75],
+                'Valor Pago' => [0], 'Valor de Multa' => [0]],
+        ];
+        $differences = [];
+        foreach ($checks as $order => $fields) {
+            foreach ($fields as $field => $allowed) {
+                $actual = $rows[$order]->{$field};
+                if (!in_array($cents($actual), array_map($cents, $allowed), true)) {
+                    $differences[] = "OP-$order | $field | actual: ".($actual ?? 'NULL')
+                        .' | esperado: '.implode(' ou ', $allowed);
+                }
+            }
+        }
+        $last = $rows[862];
+        if (trim((string) ($last->{'Estratégia de Cálculo'} ?? '')) !== '') {
+            $differences[] = 'OP-862 | Estratégia de Cálculo | actual: '.$last->{'Estratégia de Cálculo'}
+                .' | a cobrança exige conferência da precisão dos cêntimos para esta estratégia';
+        }
+        if (str_starts_with(mb_strtolower(trim((string) $last->{'Tipo de Juro'})), 'vari')) {
+            $differences[] = 'OP-862 | Tipo de Juro | actual: '.$last->{'Tipo de Juro'}
+                .' | a cobrança recalcula os juros pela data neste regime';
+        }
+        if (!empty($last->{'Data de Pagamento'})) {
+            $differences[] = 'OP-862 | Data de Pagamento | actual: '.$last->{'Data de Pagamento'}.' | esperado: vazio';
+        }
+        if (substr((string) $last->{'Data de Cobrança'}, 0, 10) !== '2026-12-09') {
+            $differences[] = 'OP-862 | Data de Cobrança | actual: '.$last->{'Data de Cobrança'}.' | esperado: 2026-12-09';
+        }
+        $require(!$differences, "Alteração cancelada. Diferenças encontradas:\n".implode("\n", $differences));
 
         echo "P2: 5.000,00 MT de capital + 25% de juros = 6.250,00 MT; pagamento registado de 2.500,00 MT.\n";
         echo "P3: 3.750,00 MT + 5% de juros (187,50 MT) = 3.937,50 MT.\n";
