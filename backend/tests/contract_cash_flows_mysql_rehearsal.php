@@ -1780,6 +1780,13 @@ $summary=collect(data($rhRecords->index(req('/x',['kind'=>'indemnizacoes'],$user
 ok($summary['payment_totals']===['planned'=>20000,'paid'=>20000,'balance'=>10000]
     && DB::table('cis_rh_record_audit')->where('record_id',$indPart)->where('action','prestacao_paga')->exists(),
     'saldo da indemnização considera apenas prestações pagas e tem auditoria');
+$indAll=data($rhRecords->index(req('/x',['kind'=>'indemnizacoes'],$user)));
+$indRow=collect($indAll['records']['data'])->firstWhere('id',$ind);
+$sumInd=$indAll['indemnity_summary'];
+ok(count($indRow['installments'])===DB::table('cis_rh_records')->where('parent_id',$ind)->where('kind','prestacoes')->count()
+    && collect($indRow['installments'])->firstWhere('id',$indPart)['details']['paid_on']==='2026-02-06'
+    && $sumInd['total']===DB::table('cis_rh_records')->where('kind','indemnizacoes')->count() && $sumInd['saldo']===$sumInd['planeado']-$sumInd['pago'] && $sumInd['pago']>=20000,
+    'lista de indemnizações traz as prestações do plano e o resumo geral (planeado, pago, saldo)');
 
 
 $indMap=collect(data($rhRecords->monthlyMap(req('/x',['kind'=>'indemnizacoes','month'=>'2026-02'],$user)))['items']);
