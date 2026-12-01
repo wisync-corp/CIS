@@ -1782,12 +1782,21 @@ ok($summary['payment_totals']===['planned'=>20000,'paid'=>20000,'balance'=>10000
     'saldo da indemnização considera apenas prestações pagas e tem auditoria');
 
 
+$indMap=collect(data($rhRecords->monthlyMap(req('/x',['kind'=>'indemnizacoes','month'=>'2026-02'],$user)))['items']);
+ok($indMap->firstWhere('id',$indPart)['paid_on']==='2026-02-06'
+    && $indMap->firstWhere('id',$indPart)['amount_cents']===20000,'mapa de indemnizações apresenta prestação e pagamento do mês');
+
 echo "\nFérias e plano de indemnizações\n";
 $leave=['employee_id'=>$created,'reference_date'=>'2026-03-10','end'=>'2026-03-15'];
 $l1=data($rhRecords->record(req('/x',$leave,$user),'ferias'))['id'];
 $rhRecords->decideTerms(req('/x',['revision'=>1,'decision'=>'aprovar'],$user),$l1);
 $l2=data($rhRecords->record(req('/x',['reference_date'=>'2026-03-15','end'=>'2026-03-17']+$leave,$user),'ferias'))['id'];
 ok(status(fn()=>$rhRecords->decideTerms(req('/x',['revision'=>1,'decision'=>'aprovar'],$user),$l2))===422,'férias aprovadas não se sobrepõem');
+$crossLeave=data($rhRecords->record(req('/x',['employee_id'=>$other,'reference_date'=>'2026-02-27','end'=>'2026-03-02'],$user),'ferias'))['id'];
+$leaveMap=collect(data($rhRecords->monthlyMap(req('/x',['kind'=>'ferias','month'=>'2026-03'],$user)))['items']);
+ok($leaveMap->firstWhere('id',$l1)['status']==='aprovado'
+    && $leaveMap->firstWhere('id',$crossLeave)['start']==='2026-02-27',
+    'mapa de férias inclui pedidos que atravessam o mês e mostra o estado');
 $planIn=['employee_id'=>$created,'reference_date'=>'2027-02-01','salary_base'=>'1000',
     'months'=>3,'due_day'=>31,'first_month'=>'2027-02','text'=>'Plano fictício'];
 $plan=data($rhRecords->quoteIndemnity(req('/x',$planIn,$user)));
