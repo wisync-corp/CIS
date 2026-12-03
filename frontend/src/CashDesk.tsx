@@ -369,7 +369,6 @@ export default function CashDesk({token}:{token:string}){
     <article className="cis-cash-metric"><span className="cis-cash-metric-icon"><Layers size={19}/></span><div><small>Em preparação</small><strong>{loading||loadFailed?'—':preparingCount}</strong><p>Contas ainda sem saldo validado</p></div></article>
     <article className="cis-cash-metric"><span className="cis-cash-metric-icon"><ClipboardCheck size={19}/></span><div><small>Por validar</small><strong>{loading||loadFailed?'—':pendingCount}</strong><p>Validação documental pendente</p></div></article>
   </div>
-  <div className="cis-cash-process" role="status"><div className={canCreateAccounts?'ready':''}><span>01</span><b>Cadastro de contas</b>{canCreateAccounts?<CheckCircle2 size={15}/>:<LockKeyhole size={14}/>}</div><ChevronRight size={15}/><div className={canSubmitOpening?'ready':''}><span>02</span><b>Validação de saldos</b>{canSubmitOpening?<CheckCircle2 size={14}/>:<LockKeyhole size={14}/>}</div><ChevronRight size={15}/><div><span>03</span><b>Movimentos financeiros</b><LockKeyhole size={14}/></div></div>
   <div className="cis-cash-sectionbar">
    <nav className="cis-cash-tabs" aria-label="Áreas do módulo Caixa">
     <button type="button" className={section==='contas'?'active':''} aria-current={section==='contas'?'page':undefined} onClick={()=>{setSection('contas');resetAction();}}><Landmark size={17}/> Contas e saldos</button>
