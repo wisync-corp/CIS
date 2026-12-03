@@ -33,11 +33,13 @@ final class RhPayrollCalculation
         $v=fn ($key,$fallback=null)=>self::value($params,$key,$fallback);
         $days=(float)$v('BASE_DIAS_MES');
         $hours=(float)$v('BASE_HORAS_DIA');
-        $worked=(float)($input['days_worked']??$days);
+        $leaveDays=(int)($rules['paid_leave']['days']??0);
+        $leaveHours=$input['regime']==='hora'?$leaveDays*$hours:0;
+        $worked=(float)($input['days_worked']??$days)+$leaveDays;
         $rate=(float)$input['rate'];
         $bruto=round(match ($input['regime']) {
             'mensal'=>$worked<$days?round($rate/$days/$hours,2)*$hours*$worked:$rate,
-            'hora'=>$rate*(float)$input['hours_worked'],
+            'hora'=>$rate*((float)$input['hours_worked']+$leaveHours),
             'diario'=>$rate*$worked,
         },2);
         $extras=array_sum(array_map(fn ($key)=>(float)$input[$key],['overtime','allowances','bonus','other_earnings']));
@@ -72,7 +74,7 @@ final class RhPayrollCalculation
             'employee_inss'=>$employeeInss,'employer_inss'=>$employerInss,'total_inss'=>$employeeInss+$employerInss,
             'irps'=>$irps,'net'=>$base-$employeeInss-$irps-(float)$input['other_deductions']];
         return ['amounts'=>array_map(fn ($n)=>number_format($n,2,'.',''),$money),
-            'rules'=>['parameters'=>$applied,'tax_table'=>$rules['tabelaIRPS'],'scale'=>$scale,'reference'=>$rules['dataReferencia']]];
+            'rules'=>['parameters'=>$applied,'tax_table'=>$rules['tabelaIRPS'],'scale'=>$scale,'reference'=>$rules['dataReferencia']]+(isset($rules['paid_leave'])?['paid_leave'=>$rules['paid_leave']+['hours'=>$leaveHours]]:[])];
     }
     public static function grossForNet(array $input,array $rules): array
     {
