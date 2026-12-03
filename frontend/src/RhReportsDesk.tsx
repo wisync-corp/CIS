@@ -1,3 +1,4 @@
+import RhFormalReports from './RhFormalReports';
 import {useEffect,useState} from 'react';
 import {BarChart3,FileSpreadsheet,Users} from 'lucide-react';
 import {Badge,Person,date,money as fmtMoney,monthShort} from './rh/ui';
@@ -31,6 +32,7 @@ export default function RhReportsDesk({token}:{token:string}){
    <label className="cis-profile-field"><span>Empresa</span><select value={company} onChange={e=>{setCompany(e.target.value);setPage(1);}}>
     <option value="">Todas as empresas</option>{companies.map(c=><option key={c}>{c}</option>)}</select></label>
   </div>
+  {period&&<RhFormalReports key={period+'|'+company} token={token} period={period} company={company}/>}
   {error&&<p role="alert" className="cis-table-error">{error}</p>}
   {!period&&<p>Seleccione um mês.</p>}
   {period&&!result&&!error&&<p role="status">A carregar os relatórios…</p>}
