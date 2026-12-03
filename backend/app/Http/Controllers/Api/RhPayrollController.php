@@ -317,7 +317,7 @@ final class RhPayrollController extends Controller
                     }
                     if ($days!==null) {
                         [$leaveDays]=$this->paidLeave($employee,$contract,$details,$start,$reference,$calendars);
-                        $days=max(0,(float)$days-$leaveDays);
+                        if ($leaveDays>0) $days=max(0,(float)$days-$leaveDays);
                     }
                     $input=['employee_id'=>(int)$employee->id,'period'=>$d['period'],'days_worked'=>$days,'hours_worked'=>null];
                     $snapshot=json_encode(['input'=>$input,'amounts'=>null,'rules'=>['reference'=>$reference,
