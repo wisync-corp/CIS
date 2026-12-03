@@ -7,6 +7,7 @@ use App\Support\Permissions;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Schema;
 
 final class RhReportsController extends Controller
@@ -75,8 +76,11 @@ final class RhReportsController extends Controller
         Permissions::require($r->user(),'definicoes');
         abort_unless(Schema::hasTable('cis_rh_payroll'),503,'Instale as tabelas de RH na VPS.');
         $data=$r->validate(['period'=>['required','date_format:Y-m'],'company'=>['nullable','string','max:80'],
-            'kind'=>['required','in:salarial,encargos'],'format'=>['nullable','in:docx']]);
+            'kind'=>['required','in:salarial,encargos,efectivo,movimentacao'],'format'=>['nullable','in:docx']]);
         $company=$data['company']??'';
+        if (in_array($data['kind'],['efectivo','movimentacao'],true)) {
+            return $this->peopleDocument($r,$data,$company);
+        }
         $month=CarbonImmutable::parse($data['period'].'-01');
         $from=$month->subMonthNoOverflow()->day(21)->toDateString();
         $to=$month->day(20)->toDateString();
@@ -130,6 +134,78 @@ final class RhReportsController extends Controller
             'Emitido por '.$r->user()->name.' · '.now('Africa/Maputo')->format('d/m/Y H:i')];
         if (($data['format']??null)==='docx') {
             return \App\Services\RhReportWord::download($title,$meta,$tables,$data['kind'].'-'.$data['period'].'.docx');
+        }
+        return response()->json(compact('title','meta','tables'))->header('Cache-Control','no-store, private');
+    }
+
+    private function peopleDocument(Request $r,array $data,string $company)
+    {
+        abort_unless(Schema::hasColumn('cis_rh_employees','profile_encrypted'),503,'Instale a ficha de RH na VPS.');
+        $today=CarbonImmutable::now('Africa/Maputo')->startOfDay();
+        $year=substr($data['period'],0,4);
+        $effective=$data['kind']==='efectivo';
+        $title=$effective?'Quadro de Pessoal':'Relatório de Movimentação de Pessoal';
+        $meta=[$effective?'Posição em '.$today->format('d/m/Y'):'Ano de referência: '.$year,
+            'Âmbito: '.($company?:'Todos os balcões'),'Emitido por '.$r->user()->name.' · '.now('Africa/Maputo')->format('d/m/Y H:i')];
+        $employees=DB::table('cis_rh_employees as e')->where('e.admission','<=',$today->toDateString())
+            ->when($company!=='',fn ($q)=>$q->where('e.company',$company))
+            ->when($effective,fn ($q)=>$q->where('e.status','activo'))
+            ->when(Schema::hasColumn('cis_rh_employees','branch_id'),
+                fn ($q)=>$q->leftJoin('cis_branches as b','b.id','=','e.branch_id')->leftJoin('cis_rh_departments as d','d.id','=','e.department_id')
+                    ->select('b.nome as branch','d.name as department'),
+                fn ($q)=>$q->selectRaw('NULL as branch, NULL as department'))
+            ->addSelect('e.name','e.code','e.admission','e.company','e.profile_encrypted')->orderBy('e.name')->orderBy('e.id')->get();
+        $people=$employees->map(function ($row) {
+            $profile=$row->profile_encrypted?json_decode(Crypt::decryptString($row->profile_encrypted),true,512,JSON_THROW_ON_ERROR):[];
+            return [
+                'code'=>$row->code,'name'=>$row->name,'admission'=>$row->admission,
+                'branch'=>$row->branch??($row->company?:'Balcão por atribuir'),
+                'department'=>$row->department??($profile['department']??'Sem departamento'),
+                'sex'=>$profile['sex']??'Por indicar','contract'=>$profile['contract_type']??'Por indicar',
+                'departure'=>$profile['departure']??null,'reason'=>$profile['departure_reason']??'Por indicar',
+            ];
+        });
+        if ($effective) {
+            $people=$people->filter(fn ($p)=>$p['departure']===null||$p['departure']>$today->toDateString());
+            $people=$people->map(function ($p) use ($today) {
+                $years=(int)CarbonImmutable::parse($p['admission'])->diffInYears($today);
+                return $p+['years'=>$years,'seniority'=>match (true) {
+                    $years<1=>'Menos de 1 ano',$years<5=>'1 a 4 anos',$years<10=>'5 a 9 anos',default=>'10 anos ou mais',
+                }];
+            });
+            $tables=[['title'=>'Síntese','columns'=>['Colaboradores activos'],'rows'=>[[$people->count()]]]];
+            foreach (['branch'=>'Balcão','department'=>'Departamento','sex'=>'Sexo','contract'=>'Vínculo','seniority'=>'Antiguidade'] as $key=>$label) {
+                $groups=$people->countBy($key)->sortKeys();
+                $tables[]=['title'=>$label,'columns'=>[$label,'Colaboradores'],'rows'=>$groups->map(fn ($n,$group)=>[(string)$group,$n])->values()->all()];
+            }
+            $tables[]=['title'=>'Mapa nominal','columns'=>['Código','Colaborador','Balcão','Departamento','Sexo','Vínculo','Admissão','Anos completos'],
+                'rows'=>$people->map(fn ($p)=>[$p['code'],$p['name'],$p['branch'],$p['department'],$p['sex'],$p['contract'],$p['admission'],$p['years']])->values()->all()];
+        } else {
+            $entries=$people->filter(fn ($p)=>str_starts_with($p['admission'],$year.'-'))->sortBy('admission');
+            $exits=$people->filter(fn ($p)=>str_starts_with($p['departure']??'',$year.'-')&&$p['departure']<=$today->toDateString())->sortBy('departure');
+            $in=$entries->countBy(fn ($p)=>(int)substr($p['admission'],5,2));
+            $out=$exits->countBy(fn ($p)=>(int)substr($p['departure'],5,2));
+            $months=[];
+            for ($month=1;$month<=12;$month++) {
+                $admitted=$in->get($month,0);
+                $departed=$out->get($month,0);
+                $months[]=[sprintf('%02d/%s',$month,$year),$admitted,$departed,$admitted-$departed];
+            }
+            $columns=['Código','Colaborador','Balcão','Departamento'];
+            $tables=[
+                ['title'=>'Síntese','columns'=>['Admissões','Saídas','Saldo'],'rows'=>[[$entries->count(),$exits->count(),$entries->count()-$exits->count()]]],
+                ['title'=>'Movimentação por mês','columns'=>['Mês','Admissões','Saídas','Saldo'],'rows'=>$months],
+                ['title'=>'Admissões','columns'=>[...$columns,'Data de admissão'],
+                    'rows'=>$entries->map(fn ($p)=>[$p['code'],$p['name'],$p['branch'],$p['department'],$p['admission']])->values()->all()],
+                ['title'=>'Saídas','columns'=>[...$columns,'Data de saída','Motivo'],
+                    'rows'=>$exits->map(fn ($p)=>[$p['code'],$p['name'],$p['branch'],$p['department'],$p['departure'],$p['reason']])->values()->all()],
+                ['title'=>'Motivos de saída','columns'=>['Motivo','Saídas'],
+                    'rows'=>$exits->countBy('reason')->sortKeys()->map(fn ($n,$reason)=>[(string)$reason,$n])->values()->all()],
+            ];
+            $meta[]='Movimentos registados no cadastro até à data de emissão.';
+        }
+        if (($data['format']??null)==='docx') {
+            return \App\Services\RhReportWord::download($title,$meta,$tables,$data['kind'].'-'.$year.'.docx');
         }
         return response()->json(compact('title','meta','tables'))->header('Cache-Control','no-store, private');
     }
