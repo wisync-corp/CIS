@@ -75,6 +75,7 @@ function TermsReview({row,section,token,mode,onClose,onSaved}:{row:Row;section:R
  const [rate,setRate]=useState(row.details.rate??''),[regime,setRegime]=useState(row.details.regime??'mensal');
  const [note,setNote]=useState(mode==='editar'?(row.details.text??''):'');
  const [busy,setBusy]=useState(false),[error,setError]=useState('');
+ const [advance,setAdvance]=useState<{advance_days:number;available:number;requested:number}|null>(null);
  const editing=mode==='editar';
  async function save(e:FormEvent){
   e.preventDefault();if(busy)return;
@@ -82,16 +83,19 @@ function TermsReview({row,section,token,mode,onClose,onSaved}:{row:Row;section:R
   try{
    const base=API+'/cis/rh/registos/termos/'+row.id;
    const body=editing?{revision:row.revision,reference_date:date,...(section==='ferias'?{}:{rate}),
-    ...(section==='contratos'?{regime,end:end||null}:section==='ferias'?{end,text:note||null}:{text:note})}:{revision:row.revision,decision:mode,note:note||null};
+    ...(section==='contratos'?{regime,end:end||null}:section==='ferias'?{end,text:note||null}:{text:note})}:{revision:row.revision,decision:mode,note:note||null,...(advance?{advance_days:advance.advance_days}:{})};
    const r=await fetch(base+(editing?'':'/decisao'),{method:editing?'PUT':'POST',
     headers:{Authorization:'Bearer '+token,Accept:'application/json','Content-Type':'application/json'},body:JSON.stringify(body)});
-   const d=await r.json();if(!r.ok)throw new Error(Object.values(d.errors??{}).flat().join(' ')||d.message);
+   const d=await r.json();
+   if(r.status===409&&typeof d.advance_days==='number'){setAdvance(d);return;}
+   if(!r.ok)throw new Error(Object.values(d.errors??{}).flat().join(' ')||d.message);
    onSaved();
   }catch(e){setError((e as Error).message);}finally{setBusy(false);}
  }
  return <form className="rh-form" onSubmit={e=>void save(e)}>
   <h4>{editing?'Editar termos':mode==='aprovar'?'Aprovar termos':'Rejeitar termos'} · {row.name} · #{row.id}</h4>
   {!editing&&<p>Referência {row.reference_date} · {details(row)}</p>}
+  {advance&&<p role="status">Pedido de {advance.requested} dias. Saldo disponível: {advance.available} dias. Para aprovar, justifique a antecipação de {advance.advance_days} dias.</p>}
   <div className="rh-fields">
    {editing&&<><label className="cis-profile-field"><span>Data de referência</span><input type="date" required value={date} onChange={e=>setDate(e.target.value)}/></label>
     {section!=='ferias'&&<label className="cis-profile-field"><span>Valor unitário (MT)</span><input type="number" min="0" step="0.01" required value={rate} onChange={e=>setRate(e.target.value)}/></label>}
@@ -99,11 +103,11 @@ function TermsReview({row,section,token,mode,onClose,onSaved}:{row:Row;section:R
     {section==='contratos'&&<><label className="cis-profile-field"><span>Data final</span><input type="date" value={end} onChange={e=>setEnd(e.target.value)}/></label>
      <label className="cis-profile-field"><span>Regime</span><select value={regime} onChange={e=>setRegime(e.target.value)}><option value="mensal">Mensal</option><option value="diario">Diário</option><option value="hora">Hora</option></select></label></>}
    </>}
-   {(!editing||section==='adendas'||section==='ferias')&&<label className="cis-profile-field"><span>{editing?'Descrição':mode==='rejeitar'?'Motivo da rejeição':'Nota da decisão (opcional)'}</span>
-    <textarea required={(editing&&section==='adendas')||mode==='rejeitar'} maxLength={editing?2000:255} value={note} onChange={e=>setNote(e.target.value)}/></label>}
+   {(!editing||section==='adendas'||section==='ferias')&&<label className="cis-profile-field"><span>{editing?'Descrição':mode==='rejeitar'?'Motivo da rejeição':advance?'Justificação da antecipação':'Nota da decisão (opcional)'}</span>
+    <textarea required={(editing&&section==='adendas')||mode==='rejeitar'||!!advance} maxLength={editing?2000:255} value={note} onChange={e=>setNote(e.target.value)}/></label>}
   </div>
   {error&&<p role="alert" className="cis-table-error">{error}</p>}
-  <div className="cis-prop-actions"><button type="submit" className="primary" disabled={busy}>{editing?'Guardar revisão':'Confirmar decisão'}</button><button type="button" disabled={busy} onClick={onClose}>Cancelar</button></div>
+  <div className="cis-prop-actions"><button type="submit" className="primary" disabled={busy}>{editing?'Guardar revisão':advance?'Aprovar com antecipação':'Confirmar decisão'}</button><button type="button" disabled={busy} onClick={onClose}>Cancelar</button></div>
  </form>;
 }
 
