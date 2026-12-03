@@ -3,12 +3,12 @@ import {Calculator,CheckCircle2,Plus,Save} from 'lucide-react';
 import {Badge,Chips,Empty,Pager,Person,date,money,monthName} from './rh/ui';
 
 const API=import.meta.env.VITE_API_URL||'/api';
-type Preview={input:Record<string,string|number|boolean>;amounts:Record<string,string>;rules:{reference:string;tax_table:string|null};signature:string};
+type Preview={input:Record<string,string|number|boolean>;amounts:Record<string,string>;rules:{reference:string;tax_table:string|null;paid_leave?:{days:number;hours:number}};signature:string};
 type Line={id:number;employee_id:number;name:string;code:string;company:string;status:string;version:number;input:Preview['input'];calculation:Omit<Preview,'amounts'>&{amounts:Preview['amounts']|null}};
 type Candidate=Employee&{eligible:boolean;reason:string|null};
 type Employee={id:number;name:string;code:string;company:string};
 const numbers={
- days_worked:'Dias trabalhados',hours_worked:'Horas trabalhadas',unjustified_absences:'Faltas injustificadas',
+ days_worked:'Dias de trabalho efectivo',hours_worked:'Horas de trabalho efectivo',unjustified_absences:'Faltas injustificadas',
  overtime:'Horas extras (MT)',allowances:'Subsídios (MT)',bonus:'Bónus (MT)',other_earnings:'Outros acréscimos (MT)',
  other_deductions:'Outros descontos (MT)',dependents:'Dependentes',
 };
@@ -192,13 +192,14 @@ function RhPayrollWork({token}:{token:string}){
     </div>
     {!employee&&found.length>0&&<div className="cis-prop-actions">{found.map(x=><button type="button" key={x.id} onClick={()=>{setEmployee(x);setSearch(x.name+' · '+x.code+' · '+x.company);setPreview(null);}}>{x.name} · {x.code} · {x.company}</button>)}</div>}
     <label className="cis-collections-check"><input type="checkbox" checked={form.contribute} onChange={e=>{setForm({...form,contribute:e.target.checked});setPreview(null);}}/> Canalizar INSS</label></fieldset>
-    <fieldset><legend>Presença</legend><div className="rh-fields">{(['days_worked','hours_worked','unjustified_absences'] as const).map(field)}</div></fieldset>
+    <fieldset><legend>Presença</legend><p className="rh-note">Indique apenas o trabalho efectivo. As férias aprovadas são acrescentadas no cálculo.</p><div className="rh-fields">{(['days_worked','hours_worked','unjustified_absences'] as const).map(field)}</div></fieldset>
     <fieldset><legend>Acréscimos</legend><div className="rh-fields">{(['overtime','allowances','bonus','other_earnings'] as const).map(field)}</div></fieldset>
     <fieldset><legend>Descontos</legend><div className="rh-fields">{field('other_deductions')}</div></fieldset>
     <div className="cis-prop-actions"><button type="submit" className="rh-primary" disabled={!employee||!period}><Calculator size={15}/> Calcular prévia</button><button type="button" className="cis-edit-action" onClick={()=>{setForm(blank);setPreview(null);}}>Limpar valores</button></div>
    </fieldset>
    {preview&&<div style={{marginTop:16}}>
     <h4>Prévia do cálculo</h4><p className="rh-note">Regras de {date(preview.rules.reference)} · Contrato #{String(preview.input.contract_id)}{preview.input.amendment_id?' · Adenda #'+preview.input.amendment_id:''}</p>
+    {!!preview.rules.paid_leave?.days&&<p>Férias remuneradas: <strong>{preview.rules.paid_leave.days} dia(s)</strong>{preview.rules.paid_leave.hours?' · '+preview.rules.paid_leave.hours+' horas':''}</p>}
     <dl className="rh-preview">{Object.entries(amounts).map(([k,label])=><div key={k} className={k==='net'?'net':undefined}><dt>{label}</dt><dd>{money(preview.amounts[k])}</dd></div>)}</dl>
     <button className="rh-primary" type="button" disabled={busy} onClick={()=>void save()}><Save size={15}/> Guardar lançamento</button>
    </div>}
@@ -212,7 +213,7 @@ function RhPayrollWork({token}:{token:string}){
   {!rows.length?<Empty title={periodStatus==='por_abrir'?'O mês ainda não foi aberto.':'Sem lançamentos neste mês.'} text={periodStatus==='aberto'?'Use «Gerar lançamentos» para criar os lançamentos a partir dos contratos aprovados.':undefined}/>
   :<div className="cis-table-scroll rh-scroll"><table className="rh-table rh-cards"><thead><tr><th>Colaborador</th><th>Estado</th><th className="num">Vencimento base</th><th className="num">Salário líquido</th><th></th></tr></thead>
    <tbody>{shown.map(row=><tr key={row.id}><td><Person name={row.name} code={row.code} company={row.company}/></td><td data-label="Estado"><Badge state={keyOf(row)}/></td>
-    <td className="num" data-label="Vencimento base">{row.calculation.amounts?money(row.calculation.amounts.base):'—'}</td><td className="num" data-label="Salário líquido"><strong>{row.calculation.amounts?money(row.calculation.amounts.net):'—'}</strong></td>
+    <td className="num" data-label="Vencimento base">{row.calculation.amounts?money(row.calculation.amounts.base):'—'}{row.calculation.rules.paid_leave?.days? <small className="rh-note"> · Férias: {row.calculation.rules.paid_leave.days} d</small>:null}</td><td className="num" data-label="Salário líquido"><strong>{row.calculation.amounts?money(row.calculation.amounts.net):'—'}</strong></td>
     <td>{open&&row.status!=='finalizado'&&<div className="rh-row-actions">{row.calculation.amounts?<><button type="button" className="cis-edit-action" disabled={busy} onClick={()=>loadEdit(row)}>Editar</button>
      <button type="button" className="cis-edit-action" disabled={busy} onClick={()=>setClosing(row)}><CheckCircle2 size={15}/> Finalizar</button>
      {row.status==='alterado'&&<button type="button" className="cis-edit-action" disabled={busy} onClick={()=>setRestoreRow(row)}>Repor inicial</button>}</>
