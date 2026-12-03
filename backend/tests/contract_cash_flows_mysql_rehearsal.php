@@ -1756,7 +1756,7 @@ $januaryRh=['period'=>'2027-01'];
 $rhPay->openPeriod(req('/x',$januaryRh,$user));
 $rh->parameter(req('/x',['code'=>'DIAS_TRABALHADOS_MODO','value'=>'dias_uteis','effective_from'=>'2027-01-01']+$rhParam,$user));
 $calendar2026=['year'=>2026,'reason'=>'Calendário fictício','holidays'=>[
-    ['date'=>'2026-03-11','name'=>'Feriado de ensaio de férias'],['date'=>'2026-12-25','name'=>'Feriado de ensaio'],['date'=>'2026-12-26','name'=>'Feriado ao sábado']]];
+    ['date'=>'2026-04-22','name'=>'Feriado de ensaio na transição'],['date'=>'2026-03-11','name'=>'Feriado de ensaio de férias'],['date'=>'2026-12-25','name'=>'Feriado de ensaio'],['date'=>'2026-12-26','name'=>'Feriado ao sábado']]];
 $rh->calendar(req('/x',$calendar2026,$user));
 ok(data($rhPay->generate(req('/x',$januaryRh,$user)))['created']===0,'período entre anos exige os calendários em falta');
 $janFest=['date'=>'2027-01-01','name'=>'Feriado de ensaio'];
@@ -1816,6 +1816,20 @@ ok(($paidLeaveQuote['rules']['paid_leave']['days']??null)===3
     && $paidLeaveQuote['amounts']['absence_deduction']==='0.00',
     'três dias úteis de férias aprovadas completam a remuneração mensal preservando a presença efectiva');
 
+$boundaryLeave=data($rhRecords->record(req('/x',['employee_id'=>$created,'reference_date'=>'2026-04-20','end'=>'2026-04-23'],$user),'ferias'))['id'];
+$rhRecords->decideTerms(req('/x',['revision'=>1,'decision'=>'aprovar'],$user),$boundaryLeave);
+$aprilAttendance=['period'=>'2026-04','days_worked'=>'29']+$prh;
+$mayAttendance=['period'=>'2026-05','days_worked'=>'28']+$prh;
+$aprilQuote=data($rhPay->preview(req('/x',$aprilAttendance,$user)));
+$mayQuote=data($rhPay->preview(req('/x',$mayAttendance,$user)));
+$mayRepeat=data($rhPay->preview(req('/x',$mayAttendance,$user)));
+ok(($aprilQuote['rules']['paid_leave']['days']??null)===1
+    && ($mayQuote['rules']['paid_leave']['days']??null)===2
+    && $aprilQuote['amounts']['gross']===$mayQuote['amounts']['gross']
+    && $mayQuote['signature']===$mayRepeat['signature']
+    && $mayQuote['amounts']['absence_deduction']==='0.00',
+    'férias atravessam o fecho de dia 20, excluem o feriado e mantêm a prévia idempotente');
+
 $planIn=['employee_id'=>$created,'reference_date'=>'2027-02-01','salary_base'=>'1000',
     'months'=>3,'due_day'=>31,'first_month'=>'2027-02','text'=>'Plano fictício'];
 $plan=data($rhRecords->quoteIndemnity(req('/x',$planIn,$user)));
@@ -1836,6 +1850,13 @@ $cancelledPlan=data($rhRecords->indemnityPlanDetails(req('/x',[],$user),$planId)
 ok($cancelledPlan['cancelled_at']!==null&&!$cancelledPlan['can_cancel']&&count($cancelledPlan['installments'])===3
     && DB::table('cis_rh_record_audit')->where('record_id',$planId)->where('action','plano_indemnizacao_anulado')->exists(),
     'anulação conserva plano e prestações no histórico');
+$part=data($rhRecords->indemnityPlanDetails(req('/x',[],$user),$planId))['installments'][0];
+ok(status(fn()=>$rhRecords->payIndemnityInstallment(req('/x',$installmentPayment,$user),$part['id']))===409,
+    'plano anulado bloqueia o pagamento de prestações');
+$cancelledMap=collect(data($rhRecords->monthlyMap(req('/x',['kind'=>'indemnizacoes','month'=>'2027-02'],$user)))['items']);
+ok(($cancelledMap->firstWhere('plan',$planId)['cancelled']??false)===true,
+    'mapa mantém o acesso ao plano anulado e identifica a prestação como anulada');
+
 echo "\nRelatórios de RH\n";
 $rhReport=new \App\Http\Controllers\Api\RhReportsController();
 $rhFebruary=data($rhReport->index(req('/x',['period'=>'2026-02','company'=>'Empresa fictícia'],$user)));
