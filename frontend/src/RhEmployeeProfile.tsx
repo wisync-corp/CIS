@@ -68,7 +68,8 @@ const TABS:Tab[]=[
 const STATUS_LABEL:Record<string,string>={activo:'Activo',inactivo:'Inactivo'};
 const blank={name:'',company:'',code:'',branch_id:'',department_id:'',category:'',admission:'',status:'activo'};
 type Base=typeof blank;
-type Profile={employee:Base&{profile_revision:number;branch_name:string|null};profile:Record<string,string|number|null>;contracts:{id:number;kind:string;parent_id:number|null;reference_date:string;review_status:string;details:{rate?:string;end?:string|null;regime?:string}}[]};
+type LeaveBalance={status?:string;opening?:number;acquired?:number;used?:number;reserved?:number;available?:number};
+type Profile={leave_balance?:LeaveBalance;employee:Base&{profile_revision:number;branch_name:string|null};profile:Record<string,string|number|null>;contracts:{id:number;kind:string;parent_id:number|null;reference_date:string;review_status:string;details:{rate?:string;end?:string|null;regime?:string}}[]};
 const filled=(v:unknown)=>v!=null&&String(v).trim()!=='';
 const isBase=(k:string)=>k.startsWith('@');
 const baseKey=(k:string)=>k.slice(1) as keyof Base;
@@ -210,6 +211,13 @@ export default function RhEmployeeProfile({token,id,onClose,onSaved}:{token:stri
    </nav>
    <fieldset disabled={busy} id="rh-ficha-panel" role="tabpanel" aria-labelledby={'rh-ficha-tab-'+tab} className="rh-ficha-panel">
     <div className="rh-panel-head"><h5>{current.label}</h5>{progress[tab].total>0&&<small>{progress[tab].done} de {progress[tab].total} campos preenchidos</small>}</div>
+    {tab===4&&data?.leave_balance&&<section className="rh-sec">
+     <h6>Saldo de férias</h6>
+     {data.leave_balance.status?<p>{data.leave_balance.status}</p>:<div className="rh-map-stats">
+      {([['opening','Abertura'],['acquired','Adquiridos após o corte'],['used','Gozados'],['reserved','Reservados'],['available','Disponíveis']] as const).map(([key,label])=>
+       <div key={key}><span>{label}</span><strong>{data.leave_balance?.[key]} dias</strong></div>)}
+     </div>}
+    </section>}
     {current.sections.map(s=><section className="rh-sec" key={s.title}>
      <div className="rh-sec-head"><strong>{s.title}</strong><small>{s.text}</small></div>
      <div className="rh-grid">{s.fields.map(control)}</div>
