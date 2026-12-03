@@ -2378,3 +2378,11 @@ button.cis-black-strip:hover{border-color:#C9C2DA;box-shadow:0 4px 14px rgba(31,
 /* Telemóvel: a barra do topo não pode ser mais larga do que o ecrã */
 @media(max-width:750px){.cis-top .cis-env{display:none}.cis-top .cis-breadcrumb{min-width:0;overflow:hidden}.cis-top .cis-breadcrumb strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cis-top-right{flex-shrink:0;gap:8px}}
 .cis-late-up{color:#B42318}.cis-late-down{color:#067647}
+
+/* Avisos: enviar mensagem de WhatsApp ao mutuário */
+.cis-notice-actions{display:flex;align-items:center;gap:8px;justify-content:flex-end}
+.cis-notice-wa{display:inline-grid;place-items:center;width:36px;height:36px;border-radius:9px;border:1px solid #b7e4c7;background:#e9f9ef;color:#1a7f43;cursor:pointer;flex-shrink:0}
+.cis-notice-wa:hover{background:#25d366;border-color:#25d366;color:#fff}
+.cis-notice-dialog .cis-msg-overlay{position:fixed;inset:0;z-index:5}
+.cis-notice-actions .cis-client-edit{white-space:nowrap}
+.cis-notice-dialog{width:min(1100px,96vw)}
