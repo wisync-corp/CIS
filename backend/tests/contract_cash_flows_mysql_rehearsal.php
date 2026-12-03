@@ -1809,6 +1809,13 @@ ok($leaveMap->firstWhere('id',$l1)['status']==='aprovado'
     && $leaveMap->firstWhere('id',$l1)['holidays']===['2026-03-11']
     && $leaveMap->firstWhere('id',$crossLeave)['start']==='2026-02-27',
     'mapa de férias inclui pedidos que atravessam o mês e mostra o estado');
+$paidLeaveQuote=data($rhPay->preview(req('/x',['period'=>'2026-03','days_worked'=>'27']+$prh,$user)));
+ok(($paidLeaveQuote['rules']['paid_leave']['days']??null)===3
+    && $paidLeaveQuote['input']['days_worked']==='27'
+    && $paidLeaveQuote['amounts']['gross']==='1100.00'
+    && $paidLeaveQuote['amounts']['absence_deduction']==='0.00',
+    'três dias úteis de férias aprovadas completam a remuneração mensal preservando a presença efectiva');
+
 $planIn=['employee_id'=>$created,'reference_date'=>'2027-02-01','salary_base'=>'1000',
     'months'=>3,'due_day'=>31,'first_month'=>'2027-02','text'=>'Plano fictício'];
 $plan=data($rhRecords->quoteIndemnity(req('/x',$planIn,$user)));
