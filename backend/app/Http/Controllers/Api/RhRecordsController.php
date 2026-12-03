@@ -553,7 +553,8 @@ final class RhRecordsController extends Controller
         $this->gate($r);
         Permissions::require($r->user(),'utilizadores');
         $d=$r->validate(['revision'=>['required','integer','min:1'],'decision'=>['required','in:aprovar,rejeitar'],
-            'note'=>['required_if:decision,rejeitar','nullable','string','max:255']]);
+            'note'=>['required_if:decision,rejeitar','required_with:advance_days','nullable','string','max:255'],
+            'advance_days'=>['sometimes','numeric','gt:0','max:30','decimal:0,2']]);
         DB::transaction(function () use ($r,$id,$d) {
             $person=DB::table('cis_rh_records')->where('id',$id)->value('employee_id');
             abort_unless($person,404,'Registo de RH não encontrado.');
@@ -562,6 +563,9 @@ final class RhRecordsController extends Controller
             abort_unless($row&&in_array($row->kind,self::REVIEWED,true),404,'Registo de RH não encontrado.');
             abort_unless($row->review_status==='pendente'&&(int)$row->revision===(int)$d['revision'],409,'O registo já foi alterado ou decidido.');
             $approved=$d['decision']==='aprovar';
+            $advanceDays=$d['advance_days']??null;
+            abort_if($advanceDays!==null && (!$approved || $row->kind!=='ferias'),422,'A antecipação só se aplica à aprovação de férias.');
+            $advance=null;
             if ($approved && $row->kind==='ferias') {
                 $end=json_decode($row->details,true,512,JSON_THROW_ON_ERROR)['end'];
                 $others=DB::table('cis_rh_records')->where('employee_id',$person)->where('kind','ferias')
@@ -573,10 +577,21 @@ final class RhRecordsController extends Controller
                 if (isset($profile['leave_opening_date'])) {
                     $balance=$this->leaveBalance($employee,$profile,$row);
                     abort_if(isset($balance['status']),422,$balance['status']??'');
-                    abort_if($balance['requested']>max(0,$balance['available']),422,
-                        'Saldo insuficiente: '.$balance['available'].' dia(s) disponíveis para '.$balance['requested']
-                        .' dia(s) pedidos. A antecipação exige validação separada.');
+                    $missing=round(max(0,$balance['requested']-max(0,$balance['available'])),2);
+                    if ($missing>0) {
+                        $outstanding=round($balance['requested']-$balance['available'],2);
+                        abort_if($outstanding>30,422,'A antecipação ultrapassa o limite de 30 dias.');
+                        if ($advanceDays===null || (float)$advanceDays!==$missing) {
+                            throw new \Illuminate\Http\Exceptions\HttpResponseException(response()->json([
+                                'message'=>'O pedido necessita de antecipar '.$missing.' dia(s).',
+                                'advance_days'=>$missing,'available'=>$balance['available'],'requested'=>$balance['requested'],
+                            ],409));
+                        }
+                        $advance=['dias'=>$missing,'saldo_antes'=>$balance['available'],
+                            'saldo_depois'=>-$outstanding,'justificacao'=>$d['note']];
+                    }
                 }
+                abort_if($advanceDays!==null && $advance===null,422,'Já não há dias a antecipar ou falta o saldo de abertura. Reveja o pedido.');
             }
             if ($approved && $row->kind==='adendas') {
                 $this->checkAmendment($row,$row->reference_date,true);
@@ -588,7 +603,7 @@ final class RhRecordsController extends Controller
                 'decided_by'=>$r->user()->id,'decided_at'=>now(),'decision_note'=>$d['note']??null,'updated_at'=>now()];
             DB::table('cis_rh_records')->where('id',$id)->update($new);
             $this->audit($r,(int)$person,$id,$approved?'termos_aprovados':'termos_rejeitados',
-                ['anterior'=>(array)$row,'novo'=>$new]);
+                ['anterior'=>(array)$row,'novo'=>$new,'antecipacao'=>$advance]);
         },3);
         return response()->json(['saved'=>true]);
     }
