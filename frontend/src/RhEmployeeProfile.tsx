@@ -44,6 +44,11 @@ const TABS:Tab[]=[
    {k:'company_account',label:'Conta da empresa',max:40},{k:'establishment',label:'Código do estabelecimento',max:20}]},
  ]},
  {label:'Dados profissionais',icon:Briefcase,sections:[
+  {title:'Saldo de abertura de férias',text:'Registe o total disponível no fim da data de corte, incluindo os dias já adquiridos e os transitados. Use zero quando o saldo validado for zero.',fields:[
+   {k:'leave_opening_date',label:'Data de corte',type:'date'},
+   {k:'leave_opening_days',label:'Dias disponíveis',type:'integer'},
+   {k:'leave_opening_reason',label:'Justificação',max:255},
+  ]},
   {title:'Vínculo',text:'O código é atribuído automaticamente ao guardar; o balcão é um dos balcões activos do CIS.',fields:[
    {k:'@code',label:'Código'},{k:'@branch_id',label:'Balcão',type:'select',required:true},{k:'@admission',label:'Data de admissão',type:'date',required:true},
    {k:'@status',label:'Estado',type:'select',opts:['activo','inactivo']},{k:'contract_type',label:'Tipo de contrato',type:'select',opts:['Prazo indeterminado','Prazo certo','Prazo incerto','Estágio','Prestação de serviços']},
