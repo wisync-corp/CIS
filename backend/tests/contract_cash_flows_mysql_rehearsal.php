@@ -1863,6 +1863,14 @@ $attendance=data($rhReport->document(req('/x',['period'=>'2026-02','kind'=>'assi
 ok($attendance['tables'][0]['rows'][0]===['1','30,00','0,00','0,00','0,00','0,00']
     && count($attendance['tables'][3]['rows'])===1,
     'relatório formal de assiduidade usa a presença efectiva da folha finalizada');
+$costDocument=data($rhReport->document(req('/x',['period'=>'2026-02','kind'=>'evolucao','company'=>'Empresa fictícia'],$user)));
+ok(count($costDocument['tables'][1]['rows'])===12
+    && $costDocument['tables'][1]['rows'][11]===['2026-02','1 100,00','44,00','1 144,00','1 144,00'],
+    'custos dos doze meses incluem vencimento e INSS patronal da folha finalizada');
+$indemnityDocument=data($rhReport->document(req('/x',['period'=>'2026-02','kind'=>'indemnizacoes','company'=>'Empresa fictícia'],$user)));
+ok($indemnityDocument['tables'][0]['rows'][0]===['300,00','200,00','100,00','0,00']
+    && $indemnityDocument['tables'][2]['rows'][0][4]==='Paga',
+    'indemnizações apresentam saldo e pagamentos da data de referência');
 $formal=data($rhReport->document(req('/x',['period'=>'2026-02','kind'=>'encargos','company'=>'Empresa fictícia'],$user)));
 ok(count($formal['tables'][3]['rows'])===1 && in_array('33,00',$formal['tables'][3]['rows'][0],true),
     'mapa formal de encargos usa o lançamento finalizado e discrimina o INSS');
