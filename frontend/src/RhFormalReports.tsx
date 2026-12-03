@@ -1,7 +1,7 @@
 import {useRef,useState} from 'react';
 
 const API=import.meta.env.VITE_API_URL||'/api';
-const labels={salarial:'Processamento Salarial',encargos:'Encargos Sociais e Fiscais',efectivo:'Quadro de Pessoal',movimentacao:'Movimentação de Pessoal',assiduidade:'Assiduidade e Horas Extra'};
+const labels={salarial:'Processamento Salarial',encargos:'Encargos Sociais e Fiscais',efectivo:'Quadro de Pessoal',movimentacao:'Movimentação de Pessoal',assiduidade:'Assiduidade e Horas Extra',evolucao:'Custos com Pessoal — 12 meses',indemnizacoes:'Indemnizações'};
 type Kind=keyof typeof labels;
 type Report={title:string;meta:string[];tables:{title:string;columns:string[];rows:string[][]}[]};
 const escape=(s:string)=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');

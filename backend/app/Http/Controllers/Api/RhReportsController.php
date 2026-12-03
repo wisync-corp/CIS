@@ -76,7 +76,7 @@ final class RhReportsController extends Controller
         Permissions::require($r->user(),'definicoes');
         abort_unless(Schema::hasTable('cis_rh_payroll'),503,'Esta funcionalidade ainda não está activada. Contacte o suporte técnico.');
         $data=$r->validate(['period'=>['required','date_format:Y-m'],'company'=>['nullable','string','max:80'],
-            'kind'=>['required','in:salarial,encargos,efectivo,movimentacao,assiduidade'],'format'=>['nullable','in:docx']]);
+            'kind'=>['required','in:salarial,encargos,efectivo,movimentacao,assiduidade,evolucao,indemnizacoes'],'format'=>['nullable','in:docx']]);
         $company=$data['company']??'';
         if (in_array($data['kind'],['efectivo','movimentacao'],true)) {
             return $this->peopleDocument($r,$data,$company);
@@ -84,6 +84,8 @@ final class RhReportsController extends Controller
         $month=CarbonImmutable::parse($data['period'].'-01');
         $from=$month->subMonthNoOverflow()->day(21)->toDateString();
         $to=$month->day(20)->toDateString();
+        if ($data['kind']==='evolucao') return $this->costDocument($r,$data,$company,$month);
+        if ($data['kind']==='indemnizacoes') return $this->indemnityDocument($r,$data,$company,$month);
         $attendance=$data['kind']==='assiduidade';
         $title=match ($data['kind']) {
             'salarial'=>'Relatório Mensal de Processamento Salarial',
@@ -143,6 +145,116 @@ final class RhReportsController extends Controller
         $meta=['Período de '.CarbonImmutable::parse($from)->format('d/m/Y').' a '.CarbonImmutable::parse($to)->format('d/m/Y'),
             'Âmbito: '.($company?:'Todos os balcões'),$attendance?'Assiduidade dos lançamentos finalizados. Horas extra apresentadas pelo valor registado em MT.':'Valores em MT · apenas lançamentos finalizados',
             'Emitido por '.$r->user()->name.' · '.now('Africa/Maputo')->format('d/m/Y H:i')];
+        if (($data['format']??null)==='docx') {
+            return \App\Services\RhReportWord::download($title,$meta,$tables,$data['kind'].'-'.$data['period'].'.docx');
+        }
+        return response()->json(compact('title','meta','tables'))->header('Cache-Control','no-store, private');
+    }
+
+    private function costDocument(Request $r,array $data,string $company,CarbonImmutable $month)
+    {
+        $first=$month->subMonthsNoOverflow(11);
+        $months=[];
+        for ($i=0;$i<12;$i++) $months[$first->addMonthsNoOverflow($i)->format('Y-m')]=[0,0,0];
+        $branches=[];
+        $rows=DB::table('cis_rh_payroll as p')->join('cis_rh_employees as e','p.employee_id','=','e.id')
+            ->whereBetween('p.period',[$first->toDateString(),$month->toDateString()])->where('p.status','finalizado')
+            ->when($company!=='',fn ($q)=>$q->where('e.company',$company))
+            ->when(Schema::hasColumn('cis_rh_employees','branch_id'),
+                fn ($q)=>$q->leftJoin('cis_branches as b','b.id','=','e.branch_id')->select('b.nome as branch'),
+                fn ($q)=>$q->selectRaw('NULL as branch'))
+            ->addSelect('p.period','p.calculation','e.company')->orderBy('e.company')->orderBy('p.id')->cursor();
+        foreach ($rows as $row) {
+            $key=substr($row->period,0,7);
+            $branch=$row->branch??($row->company?:'Balcão por atribuir');
+            $amounts=json_decode($row->calculation,true,512,JSON_THROW_ON_ERROR)['amounts']??[];
+            $salary=self::toCents($amounts['base']??0);
+            $inss=self::toCents($amounts['employer_inss']??0);
+            foreach ([$salary,$inss,$salary+$inss] as $column=>$value) {
+                $months[$key][$column]+=$value;
+                $branches[$branch][$column]=($branches[$branch][$column]??0)+$value;
+            }
+        }
+        $monthly=[];
+        $previous=null;
+        $total=[0,0,0];
+        foreach ($months as $key=>$values) {
+            foreach ($values as $index=>$value) $total[$index]+=$value;
+            $monthly[]=[$key,...array_map(self::money(...),$values),$previous===null?'—':self::money($values[2]-$previous)];
+            $previous=$values[2];
+        }
+        $grouped=[];
+        foreach ($branches as $branch=>$values) $grouped[]=[(string)$branch,...array_map(self::money(...),$values)];
+        $labels=['Vencimento base','INSS entidade','Custo salarial'];
+        $tables=[
+            ['title'=>'Síntese dos 12 meses','columns'=>$labels,'rows'=>[array_map(self::money(...),$total)]],
+            ['title'=>'Evolução mensal','columns'=>['Mês',...$labels,'Variação do custo'],'rows'=>$monthly],
+            ['title'=>'Por balcão','columns'=>['Balcão',...$labels],'rows'=>$grouped],
+        ];
+        return $this->reportResponse($r,$data,$company,'Relatório de Custos com Pessoal — 12 meses',[
+            'Período de '.$first->format('m/Y').' a '.$month->format('m/Y'),
+            'Valores em MT · lançamentos finalizados · custo salarial = vencimento base + INSS da entidade empregadora',
+        ],$tables);
+    }
+
+    private function indemnityDocument(Request $r,array $data,string $company,CarbonImmutable $month)
+    {
+        $end=$month->endOfMonth()->toDateString();
+        $plans=DB::table('cis_rh_records as p')->join('cis_rh_employees as e','p.employee_id','=','e.id')
+            ->where('p.kind','indemnizacoes')->where('p.reference_date','<=',$end)
+            ->when($company!=='',fn ($q)=>$q->where('e.company',$company))
+            ->orderBy('p.reference_date')->orderBy('p.id')->get(['p.id','p.reference_date','p.details','e.code','e.name','e.company']);
+        $parts=DB::table('cis_rh_records')->where('kind','prestacoes')->whereIn('parent_id',$plans->pluck('id'))
+            ->orderBy('reference_date')->orderBy('id')->get(['parent_id','reference_date','details'])->groupBy('parent_id');
+        $planRows=$partRows=[];
+        $agreed=$paid=$overdue=0;
+        foreach ($plans as $plan) {
+            $details=json_decode($plan->details,true,512,JSON_THROW_ON_ERROR);
+            $cancelled=isset($details['cancelled_at'])&&substr($details['cancelled_at'],0,10)<=$end;
+            $amount=self::toCents($details['amount']);
+            $received=0;
+            foreach ($parts->get($plan->id,[]) as $part) {
+                $item=json_decode($part->details,true,512,JSON_THROW_ON_ERROR);
+                $payment=$item['paid_on']??null;
+                $settled=$payment!==null&&$payment<=$end;
+                $value=self::toCents($item['amount']);
+                if ($settled) $received+=$value;
+                $late=!$settled&&$part->reference_date<$end;
+                if ($late&&!$cancelled) $overdue+=$value;
+                $partRows[]=['#'.$plan->id,$plan->name,$part->reference_date,self::money($value),
+                    $cancelled?'Anulada':($settled?'Paga':($late?'Em atraso':'Por pagar')),
+                    $settled?$payment:'—',$settled?($item['payment_reference']??'—'):'—'];
+            }
+            $balance=$cancelled?0:$amount-$received;
+            if (!$cancelled) {$agreed+=$amount; $paid+=$received;}
+            $planRows[]=['#'.$plan->id,$plan->code,$plan->name,$plan->company,$plan->reference_date,
+                self::money($amount),self::money($received),self::money($balance),$cancelled?'Anulado':($balance<=0?'Liquidado':'Em pagamento')];
+        }
+        $tables=[
+            ['title'=>'Síntese','columns'=>['Acordado','Pago','Saldo activo','Vencido'],'rows'=>[[self::money($agreed),self::money($paid),self::money($agreed-$paid),self::money($overdue)]]],
+            ['title'=>'Planos de indemnização','columns'=>['Plano','Código','Colaborador','Balcão / referência','Data','Total','Pago','Saldo','Estado'],'rows'=>$planRows],
+            ['title'=>'Prestações e pagamentos','columns'=>['Plano','Colaborador','Vencimento','Valor','Estado','Pago em','Referência'],'rows'=>$partRows],
+        ];
+        return $this->reportResponse($r,$data,$company,'Relatório de Indemnizações',[
+            'Posição em '.$month->endOfMonth()->format('d/m/Y'),
+            'Valores em MT · inclui as prestações futuras dos planos existentes na data de referência',
+        ],$tables);
+    }
+
+    private static function toCents(mixed $value): int
+    {
+        return (int)round((float)$value*100);
+    }
+
+    private static function money(int $value): string
+    {
+        return number_format($value/100,2,',',' ');
+    }
+
+    private function reportResponse(Request $r,array $data,string $company,string $title,array $meta,array $tables)
+    {
+        $meta[]='Âmbito: '.($company?:'Todos os balcões');
+        $meta[]='Emitido por '.$r->user()->name.' · '.now('Africa/Maputo')->format('d/m/Y H:i');
         if (($data['format']??null)==='docx') {
             return \App\Services\RhReportWord::download($title,$meta,$tables,$data['kind'].'-'.$data['period'].'.docx');
         }
