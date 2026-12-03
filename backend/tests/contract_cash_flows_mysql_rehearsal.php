@@ -1859,6 +1859,10 @@ ok(($cancelledMap->firstWhere('plan',$planId)['cancelled']??false)===true,
 
 echo "\nRelatórios de RH\n";
 $rhReport=new \App\Http\Controllers\Api\RhReportsController();
+$attendance=data($rhReport->document(req('/x',['period'=>'2026-02','kind'=>'assiduidade','company'=>'Empresa fictícia'],$user)));
+ok($attendance['tables'][0]['rows'][0]===['1','30,00','0,00','0,00','0,00','0,00']
+    && count($attendance['tables'][3]['rows'])===1,
+    'relatório formal de assiduidade usa a presença efectiva da folha finalizada');
 $formal=data($rhReport->document(req('/x',['period'=>'2026-02','kind'=>'encargos','company'=>'Empresa fictícia'],$user)));
 ok(count($formal['tables'][3]['rows'])===1 && in_array('33,00',$formal['tables'][3]['rows'][0],true),
     'mapa formal de encargos usa o lançamento finalizado e discrimina o INSS');
