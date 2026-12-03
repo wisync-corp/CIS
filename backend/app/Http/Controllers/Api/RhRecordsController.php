@@ -345,6 +345,81 @@ final class RhRecordsController extends Controller
         $this->audit($r,$employee,null,'saldo_abertura_ferias',['anterior'=>$before,'novo'=>$after]);
     }
 
+
+    private function leaveBalance(object $employee,array $profile,?object $candidate=null): array
+    {
+        $cut=$profile['leave_opening_date']??null;
+        if (!$cut || !isset($profile['leave_opening_days'])) return ['status'=>'Sem saldo de abertura validado.'];
+        $today=now('Africa/Maputo')->toDateString();
+        $admission=\Carbon\CarbonImmutable::parse($employee->admission);
+        $through=\Carbon\CarbonImmutable::parse(min($today,$profile['departure']??$today));
+        $contract=DB::table('cis_rh_records')->where('employee_id',$employee->id)->where('kind','contratos')
+            ->where('review_status','aprovado')->where('reference_date','<=',$employee->admission)
+            ->orderByDesc('reference_date')->orderByDesc('id')->first();
+        if (!$contract) return ['status'=>'Falta o contrato inicial aprovado para apurar o direito.'];
+        $end=json_decode($contract->details,true,512,JSON_THROW_ON_ERROR)['end']??null;
+        $short=$end && $end>$admission->addMonthsNoOverflow(3)->toDateString() && $end<$admission->addYearNoOverflow()->toDateString();
+        if ($end && $end<$admission->addYearNoOverflow()->toDateString() && !$short) {
+            return ['status'=>'Confirme o direito aplicável ao contrato inicial de curta duração.'];
+        }
+        if (!Schema::hasTable('cis_rh_parameters') || !Schema::hasTable('cis_rh_holiday_calendars')) {
+            return ['status'=>'Instale as definições e os calendários de RH.'];
+        }
+        $modes=DB::table('cis_rh_parameters')->where('code','FERIAS_MODO_AQUISICAO')->where('scope','global')
+            ->orderByDesc('effective_from')->orderByDesc('id')->get();
+        $acquired=0.0;
+        if ($short) {
+            $through=$through->min(\Carbon\CarbonImmutable::parse($end));
+            for ($month=1;$month<12;$month++) {
+                $credit=$admission->addMonthsNoOverflow($month);
+                if ($credit>$through) break;
+                if ($credit->toDateString()>$cut) $acquired++;
+            }
+        } else {
+            for ($year=0;$admission->addYearsNoOverflow($year)<=$through;$year++) {
+                $cycle=$admission->addYearsNoOverflow($year);
+                $cycleDate=$cycle->toDateString();
+                $mode=$modes->first(fn ($m)=>$m->effective_from<=$cycleDate&&(!$m->effective_to||$m->effective_to>=$cycleDate));
+                $entitlement=$year===0?12:30;
+                if (($mode->value??'mensal')==='anual') {
+                    if ($cycleDate>$cut) $acquired+=$entitlement;
+                    continue;
+                }
+                for ($month=1;$month<=12;$month++) {
+                    $credit=$admission->addMonthsNoOverflow($year*12+$month);
+                    if ($credit>$through) break;
+                    if ($credit->toDateString()>$cut) $acquired+=$entitlement/12;
+                }
+            }
+        }
+        $requests=DB::table('cis_rh_records')->where('employee_id',$employee->id)->where('kind','ferias')
+            ->where('review_status','aprovado')->where('details->end','>',$cut)->get(['id','reference_date','details']);
+        if ($candidate) $requests->push($candidate);
+        $calendarCache=[];
+        $used=$reserved=$requested=0;
+        foreach ($requests as $request) {
+            $first=\Carbon\CarbonImmutable::parse(max($cut,$request->reference_date));
+            if ($first->toDateString()===$cut) $first=$first->addDay();
+            $last=json_decode($request->details,true,512,JSON_THROW_ON_ERROR)['end'];
+            for ($day=$first;$day->toDateString()<=$last;$day=$day->addDay()) {
+                $year=$day->year;
+                if (!array_key_exists($year,$calendarCache)) {
+                    $cal=DB::table('cis_rh_holiday_calendars')->where('year',$year);
+                    $version=(clone $cal)->where('company',$employee->company)->latest('id')->first()
+                        ?? $cal->where('company','')->latest('id')->first();
+                    if (!$version) return ['status'=>'Configure o calendário de feriados de '.$year.'.'];
+                    $calendarCache[$year]=array_column(json_decode($version->holidays,true,512,JSON_THROW_ON_ERROR),'date');
+                }
+                if (in_array($day->toDateString(),$calendarCache[$year],true)) continue;
+                if ($candidate && (int)$request->id===(int)$candidate->id) $requested++;
+                elseif ($day->toDateString()<=$today) $used++;
+                else $reserved++;
+            }
+        }
+        return ['opening'=>(int)$profile['leave_opening_days'],'acquired'=>$acquired,'used'=>$used,
+            'reserved'=>$reserved,'requested'=>$requested,'available'=>(int)$profile['leave_opening_days']+$acquired-$used-$reserved];
+    }
+
     public function employeeProfile(Request $r,int $id)
     {
         $this->gate($r);
@@ -360,7 +435,7 @@ final class RhRecordsController extends Controller
                 $contract->details=json_decode($contract->details,true,512,JSON_THROW_ON_ERROR);
                 return $contract;
             });
-        return response()->json(['employee'=>$row,'profile'=>(object)$profile,'contracts'=>$contracts])->header('Cache-Control','no-store, private');
+        return response()->json(['employee'=>$row,'profile'=>(object)$profile,'contracts'=>$contracts,'leave_balance'=>$this->leaveBalance($row,$profile)])->header('Cache-Control','no-store, private');
     }
 
     public function updateEmployee(Request $r,int $id)
@@ -482,7 +557,7 @@ final class RhRecordsController extends Controller
         DB::transaction(function () use ($r,$id,$d) {
             $person=DB::table('cis_rh_records')->where('id',$id)->value('employee_id');
             abort_unless($person,404,'Registo de RH não encontrado.');
-            DB::table('cis_rh_employees')->where('id',$person)->lockForUpdate()->first();
+            $employee=DB::table('cis_rh_employees')->where('id',$person)->lockForUpdate()->first();
             $row=DB::table('cis_rh_records')->where('id',$id)->lockForUpdate()->first();
             abort_unless($row&&in_array($row->kind,self::REVIEWED,true),404,'Registo de RH não encontrado.');
             abort_unless($row->review_status==='pendente'&&(int)$row->revision===(int)$d['revision'],409,'O registo já foi alterado ou decidido.');
@@ -493,6 +568,15 @@ final class RhRecordsController extends Controller
                     ->where('review_status','aprovado')->where('reference_date','<=',$end)->pluck('details');
                 abort_if($others->contains(fn ($json)=>json_decode($json,true,512,JSON_THROW_ON_ERROR)['end']>=$row->reference_date),
                     422,'O período sobrepõe-se a férias já aprovadas.');
+                $profile=($employee->profile_encrypted??null)
+                    ?json_decode(Crypt::decryptString($employee->profile_encrypted),true,512,JSON_THROW_ON_ERROR):[];
+                if (isset($profile['leave_opening_date'])) {
+                    $balance=$this->leaveBalance($employee,$profile,$row);
+                    abort_if(isset($balance['status']),422,$balance['status']??'');
+                    abort_if($balance['requested']>max(0,$balance['available']),422,
+                        'Saldo insuficiente: '.$balance['available'].' dia(s) disponíveis para '.$balance['requested']
+                        .' dia(s) pedidos. A antecipação exige validação separada.');
+                }
             }
             if ($approved && $row->kind==='adendas') {
                 $this->checkAmendment($row,$row->reference_date,true);
