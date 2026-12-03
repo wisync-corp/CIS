@@ -108,7 +108,7 @@ final class LegacyClienteEditController extends Controller
         $blocked = array_values(array_diff(array_keys($changes), $writable));
         if ($blocked) {
             return response()->json(['message' => 'Sem permissão de gravação para: '.implode(', ', $blocked)
-                .'. Na VPS execute: bash deploy/enable-client-full-edit.sh e depois bash deploy/refresh-private-preview.sh'], 503);
+                .'. Contacte o suporte técnico.'], 503);
         }
         try { $result = $db->transaction(function () use ($db, $id, $changes, $original, $request) {
             // Lock only the row to guard against concurrent changes and validate unique ID.
@@ -151,10 +151,10 @@ final class LegacyClienteEditController extends Controller
     public static function mysqlMessage(\Illuminate\Database\QueryException $e): string
     {
         return match ((int) ($e->errorInfo[1] ?? 0)) {
-            1142, 1143 => 'sem permissão de gravação neste campo. Na VPS execute: bash deploy/enable-client-full-edit.sh',
-            1406 => 'texto maior do que a coluna permite.',
-            1292, 1366 => 'valor inválido para a coluna (número ou data).',
-            default => 'erro MySQL '.(int) ($e->errorInfo[1] ?? 0).'.',
+            1142, 1143 => 'sem permissão de gravação neste campo. Contacte o suporte técnico.',
+            1406 => 'texto maior do que o campo permite.',
+            1292, 1366 => 'valor inválido (número ou data).',
+            default => 'erro '.(int) ($e->errorInfo[1] ?? 0).'.',
         };
     }
 }

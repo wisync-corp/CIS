@@ -18,7 +18,7 @@ final class RhRecordsController extends Controller
     private function gate(Request $r): void
     {
         Permissions::require($r->user(),'definicoes');
-        abort_unless(Schema::hasTable('cis_rh_record_audit'),503,'Instale as tabelas de Recursos Humanos na VPS.');
+        abort_unless(Schema::hasTable('cis_rh_record_audit'),503,'Esta funcionalidade ainda não está activada. Contacte o suporte técnico.');
     }
 
     public function registrationOptions(Request $r)
@@ -54,7 +54,7 @@ final class RhRecordsController extends Controller
     private function registrationAvailable(): void
     {
         abort_unless(Schema::hasColumn('cis_rh_employees','branch_id'),503,
-            'Instale a actualização de balcões e departamentos de RH na VPS.');
+            'Esta funcionalidade ainda não está activada. Contacte o suporte técnico.');
     }
 
     private function registrationBranch(int $id): object
@@ -314,7 +314,7 @@ final class RhRecordsController extends Controller
 
     private function profileAvailable(): void
     {
-        abort_unless(Schema::hasColumn('cis_rh_employees','profile_encrypted'),503,'Instale a actualização do cadastro de RH na VPS.');
+        abort_unless(Schema::hasColumn('cis_rh_employees','profile_encrypted'),503,'Esta funcionalidade ainda não está activada. Contacte o suporte técnico.');
     }
 
     public function employee(Request $r)
@@ -768,7 +768,7 @@ final class RhRecordsController extends Controller
     {
         $this->gate($r);
         Permissions::require($r->user(),'utilizadores');
-        abort_unless(Schema::hasTable('cis_rh_user_links'),503,'Instale a associação de utilizadores de RH na VPS.');
+        abort_unless(Schema::hasTable('cis_rh_user_links'),503,'Esta funcionalidade ainda não está activada. Contacte o suporte técnico.');
     }
 
     public function userOptions(Request $r,int $employee)

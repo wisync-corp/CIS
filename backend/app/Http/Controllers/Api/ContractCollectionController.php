@@ -55,7 +55,7 @@ final class ContractCollectionController extends Controller
     {
         $s=substr(trim((string)$value),0,10);
         abort_unless(preg_match('/^\d{4}-\d{2}-\d{2}$/',$s)===1 && !str_starts_with($s,'0000'),409,
-            $label.' inválida no registo legado; cobrança bloqueada até correcção.');
+            $label.' inválida no registo; cobrança bloqueada até correcção.');
         return CarbonImmutable::createFromFormat('!Y-m-d',$s);
     }
 
@@ -125,7 +125,7 @@ final class ContractCollectionController extends Controller
             $fineC=$multa&&$delay>0?(int)round($interestC*$fineRate/100):0;
             $prefilled=CashAccountLedger::legacyCents($row->{'Valor Pago'}??0);
             if ($prefilled>0 && $prefilled!==$baseC) {
-                $avisos[]='O campo «Valor Pago» do VBA ('.CashAccountLedger::amount($prefilled)
+                $avisos[]='O valor pago registado ('.CashAccountLedger::amount($prefilled)
                     .' MT) difere do valor a pagar; foi usado o valor a pagar.';
             }
             $origem='historico';
@@ -238,7 +238,7 @@ final class ContractCollectionController extends Controller
         $this->admin($request);
         $this->writing=true;
         abort_unless(CashAccountLedger::flag('CIS_COLLECTION_WRITES_APPROVED'),503,
-            'A cobrança real ainda não foi activada no servidor.');
+            'O registo de cobranças ainda não está activado. Contacte o suporte técnico.');
         CashAccountLedger::requireReady();
         $data=$request->validate([
             'data_pagamento'=>['required','date_format:Y-m-d'],
@@ -280,7 +280,7 @@ final class ContractCollectionController extends Controller
             $c=$calc['_cents'];
             if ($c['total']!==$received) {
                 throw ValidationException::withMessages(['valor_recebido'=>
-                    'O valor recebido não corresponde ao valor devido calculado no servidor ('
+                    'O valor recebido não corresponde ao valor devido calculado ('
                     .$calc['total_texto'].' MT).']);
             }
             $updated=$db->table('Contractos')->where('Ordem',$ordem)
@@ -316,7 +316,7 @@ final class ContractCollectionController extends Controller
                 'before'=>$row,'after'=>$after,'extracto_nr'=>$nr,'account_id'=>(int)$account->id,
                 'amount'=>CashAccountLedger::amount($c['total']),'evidence_reference'=>$ref,
                 'late_charge'=>$calc['mora_detalhe']??null,
-                'reason'=>$calc['origem']==='historico'?'Liquidação total de prestação histórica (VBA).':'Liquidação total.',
+                'reason'=>$calc['origem']==='historico'?'Liquidação total de prestação histórica.':'Liquidação total.',
                 'operation_key'=>$key,'performed_by'=>(int)$user->id,
             ]);
             $unpaid=$db->table('Contractos')->where('Nr do Contracto',$numero)
@@ -334,8 +334,8 @@ final class ContractCollectionController extends Controller
         },3);
         } catch (\Illuminate\Database\QueryException $e) {
             report($e);
-            abort(503,'A base de dados recusou a operação (MySQL '.($e->errorInfo[1]??'?').'). Nada foi gravado. '
-                .'Verifique as permissões com: bash deploy/verify-contract-cash-flows.sh');
+            abort(503,'Não foi possível gravar a operação (erro '.($e->errorInfo[1]??'?').'). Nada foi gravado. '
+                .'Contacte o suporte técnico.');
         }
         return response()->json($result,empty($result['repetido'])?201:200)
             ->header('Cache-Control','no-store, private');
@@ -469,7 +469,7 @@ final class ContractCollectionController extends Controller
         $this->admin($request);
         $this->writing=true;
         abort_unless(CashAccountLedger::flag('CIS_COLLECTION_WRITES_APPROVED'),503,
-            'A cobrança real ainda não foi activada no servidor.');
+            'O registo de cobranças ainda não está activado. Contacte o suporte técnico.');
         CashAccountLedger::requireReady();
         $data=$request->validate([
             'data_pagamento'=>['required','date_format:Y-m-d'],
@@ -511,7 +511,7 @@ final class ContractCollectionController extends Controller
             $c=$plan['_cents'];$np=$plan['nova_prestacao'];
             if ($c['total']!==$received) {
                 throw ValidationException::withMessages(['valor_recebido'=>
-                    'O valor recebido não corresponde aos juros calculados no servidor ('.$plan['total_texto'].' MT).']);
+                    'O valor recebido não corresponde aos juros calculados ('.$plan['total_texto'].' MT).']);
             }
             $updated=$db->table('Contractos')->where('Ordem',$ordem)->where('Nr do Contracto',$numero)
                 ->whereIn('Estado',['Pendente','Pagamento Atrasado'])
@@ -591,8 +591,8 @@ final class ContractCollectionController extends Controller
         },3);
         } catch (\Illuminate\Database\QueryException $e) {
             report($e);
-            abort(503,'A base de dados recusou a operação (MySQL '.($e->errorInfo[1]??'?').'). Nada foi gravado. '
-                .'Verifique as permissões com: bash deploy/verify-contract-cash-flows.sh');
+            abort(503,'Não foi possível gravar a operação (erro '.($e->errorInfo[1]??'?').'). Nada foi gravado. '
+                .'Contacte o suporte técnico.');
         }
         return response()->json($result,empty($result['repetido'])?201:200)
             ->header('Cache-Control','no-store, private');
@@ -825,7 +825,7 @@ final class ContractCollectionController extends Controller
     {
         $this->admin($request);
         $this->writing=true;
-        abort_unless(CashAccountLedger::flag('CIS_COLLECTION_WRITES_APPROVED'),503,'As operações de cobrança ainda não foram activadas no servidor.');
+        abort_unless(CashAccountLedger::flag('CIS_COLLECTION_WRITES_APPROVED'),503,'As operações de cobrança ainda não foram activadas. Contacte o suporte técnico.');
         $d=$this->operationRules($request);
         $cash=in_array($d['operacao'],self::CASH_OPS,true);
         if ($cash) CashAccountLedger::requireReady();
@@ -867,7 +867,7 @@ final class ContractCollectionController extends Controller
             if ($cash) {
                 $received=CashAccountLedger::cents((string)$extra['valor_recebido'],'valor_recebido');
                 abort_if($c['valor']===null,422,'Indique o valor recebido.');
-                if ($received!==$c['valor']) throw ValidationException::withMessages(['valor_recebido'=>'O valor recebido não corresponde ao calculado no servidor ('.$plan['valor'].' MT).']);
+                if ($received!==$c['valor']) throw ValidationException::withMessages(['valor_recebido'=>'O valor recebido não corresponde ao valor calculado ('.$plan['valor'].' MT).']);
             }
             $m=fn(int $cents)=>self::money($row,$cents);
             $q=$db->table('Contractos')->where('Ordem',$ordem)->where('Nr do Contracto',$numero)->whereIn('Estado',['Pendente','Pagamento Atrasado']);
@@ -956,8 +956,8 @@ final class ContractCollectionController extends Controller
         },3);
         } catch (\Illuminate\Database\QueryException $e) {
             report($e);
-            abort(503,'A base de dados recusou a operação (MySQL '.($e->errorInfo[1]??'?').'). Nada foi gravado. '
-                .'Active as permissões com: bash deploy/activate-collection-operations.sh');
+            abort(503,'Não foi possível gravar a operação (erro '.($e->errorInfo[1]??'?').'). Nada foi gravado. '
+                .'Contacte o suporte técnico.');
         }
         return response()->json($result,empty($result['repetido'])?201:200)->header('Cache-Control','no-store, private');
     }

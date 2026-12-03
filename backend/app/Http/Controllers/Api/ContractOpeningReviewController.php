@@ -146,7 +146,7 @@ final class ContractOpeningReviewController extends Controller
             $issues[] = 'A fórmula adicional está implementada para pré-visualização, mas a gravação financeira exige a activação de CIS_EXTENDED_CALCULATIONS_APPROVED após testes.';
         }
         if (!DB::connection('mysql_legacy')->getSchemaBuilder()->hasColumn('Contractos','Estratégia de Cálculo')) {
-            $issues[] = 'A nova coluna Estratégia de Cálculo ainda não foi criada na tabela Contractos. Execute a migração autorizada.';
+            $issues[] = 'A «Estratégia de Cálculo» ainda não está activada. Contacte o suporte técnico.';
         }
         $terms = (int)$values['periodo_dias']===15
             ? ['1 Semana','2 Semanas']
@@ -183,7 +183,7 @@ final class ContractOpeningReviewController extends Controller
             if (!isset($values['periodo_dias'])) {
                 $issues[] = 'Seleccionar o período em dias para consultar a tabela de juros.';
             } elseif (!Schema::hasTable('cis_tabela_juros')) {
-                $issues[] = 'Tabela de juros ainda não activada no MySQL.';
+                $issues[] = 'Tabela de juros ainda não activada.';
             } else {
                 $prices = DB::table('cis_tabela_juros')
                     ->where('limite_inferior','<=',$values['montante'])
@@ -209,7 +209,7 @@ final class ContractOpeningReviewController extends Controller
         }
         foreach (['taxa_informada','taxa_multa'] as $column) {
             if (abs((float)$values[$column] - round((float)$values[$column])) > 0.000001) {
-                $issues[] = 'As taxas do MySQL original usam INT; valores decimais exigem migração autorizada.';
+                $issues[] = 'A taxa tem de ser um número inteiro.';
             }
         }
         if ($values['tipo_juro'] === 'Variável' && $values['modalidade'] !== 'Uma Parcela') {
@@ -266,10 +266,10 @@ final class ContractOpeningReviewController extends Controller
             'dados_verificados' => count($issues) === 0,
             'autorizado_para_gravar' => $authorized,
             'pendencias' => [
-                'O servidor verificará novamente saldo disponível, taxa, mutuário e esquema antes de gravar.',
+                'Ao gravar, o saldo disponível, a taxa e o mutuário são verificados de novo.',
                 'Todas as quantias e parcelas são inteiras; os juros são arredondados para cima e o capital é reconciliado integralmente.',
                 $authorized ? 'Escolha a conta de saída, indique a referência e confirme o desembolso.'
-                    : (!$canOpen ? 'O seu perfil não pode abrir contratos.' : ($blocked ? 'Abertura com desembolso ainda não activada neste servidor.' : 'Corrija as incompatibilidades indicadas.')),
+                    : (!$canOpen ? 'O seu perfil não pode abrir contratos.' : ($blocked ? 'Abertura com desembolso ainda não activada.' : 'Corrija as incompatibilidades indicadas.')),
             ],
         ])->header('Cache-Control', 'no-store, private');
     }

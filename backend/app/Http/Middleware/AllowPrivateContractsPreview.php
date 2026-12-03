@@ -16,7 +16,7 @@ final class AllowPrivateContractsPreview
         $approved = filter_var(env('CIS_CONTRACTS_READ_APPROVED', false), FILTER_VALIDATE_BOOLEAN);
         $private = filter_var(env('CIS_PRIVATE_PREVIEW', false), FILTER_VALIDATE_BOOLEAN);
         if (!$private || !$approved) {
-            abort(503, 'Consulta de contratos desactivada até autorização no ambiente privado.');
+            abort(503, 'A consulta de contratos ainda não está activada. Contacte o suporte técnico.');
         }
         $user = $request->user();
         \App\Support\Permissions::require($user, 'ver');

@@ -34,7 +34,7 @@ final class CollectionContactController extends Controller
 
     private function needReady(): void
     {
-        abort_unless(self::ready(), 503, 'Contactos e promessas ainda não instalados. Na VPS execute: bash deploy/install-collection-contacts.sh');
+        abort_unless(self::ready(), 503, 'Contactos e promessas ainda não activados. Contacte o suporte técnico.');
     }
 
     /** Avalia promessas pendentes (todas, ou só as de alguns contratos). */

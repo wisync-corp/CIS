@@ -49,7 +49,7 @@ export default function Subscription({token}:{token:string}){
    const pay=j.pagamento as Pay|undefined;
    setResult({ok:ok&&pay?.estado!=='falhado',msg:j.mensagem||j.message||(ok?'Pedido registado.':'Pagamento recusado.'),pay});
    if(pay)await load();
-  }catch{setResult({ok:false,msg:'Sem ligação ao servidor. Verifique o SMS antes de tentar de novo.'});}finally{setBusy(false);}
+  }catch{setResult({ok:false,msg:'Sem ligação. Verifique o SMS antes de tentar de novo.'});}finally{setBusy(false);}
  }
  async function sendProof(ref:string){
   const {ok,j}=await call(`/cis/subscricao/pagamentos/${ref}/comprovativo`,{method:'POST',body:JSON.stringify({comprovativo:proof.trim()})});

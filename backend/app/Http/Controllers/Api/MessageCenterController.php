@@ -37,8 +37,8 @@ final class MessageCenterController extends Controller
             report($e);
             $code=(int)($e->errorInfo[1]??0);
             abort(503,$code===1146
-                ?'Centro de mensagens ainda não instalado na base (MySQL 1146). Execute: bash deploy/install-message-center.sh'
-                :'Centro de mensagens indisponível (MySQL '.$code.'). Detalhe no registo do servidor.');
+                ?'O centro de mensagens ainda não está activado. Contacte o suporte técnico.'
+                :'Centro de mensagens indisponível (erro '.$code.').');
         }
     }
 
@@ -380,7 +380,7 @@ final class MessageCenterController extends Controller
             $hasStatus=\Illuminate\Support\Facades\Schema::hasColumn('cis_message_log','status');
             $q=DB::table('cis_message_log as l')->leftJoin('users as u','u.id','=','l.sent_by');
             if (($f['estado']??'todos')!=='todos') {
-                abort_unless($hasStatus,503,'Falta actualizar o registo de mensagens: execute bash deploy/install-message-center.sh');
+                abort_unless($hasStatus,503,'O registo de mensagens precisa de ser actualizado. Contacte o suporte técnico.');
                 $q->where('l.status',$f['estado']);
             }
             if (($f['canal']??'todos')!=='todos') $q->where('l.channel',$f['canal']);

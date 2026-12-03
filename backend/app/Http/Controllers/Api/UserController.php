@@ -22,7 +22,7 @@ final class UserController extends Controller
     {
         Permissions::require($r->user(), 'utilizadores');
         abort_unless(Schema::hasColumn('users', 'must_change_password') && Schema::hasTable('cis_user_audit'), 503,
-            'Gestão de utilizadores ainda não instalada. Na VPS execute: bash deploy/install-user-management.sh');
+            'Gestão de utilizadores ainda não activada. Contacte o suporte técnico.');
     }
 
     private static function temporaryPassword(): string

@@ -37,7 +37,7 @@ final class ExtractoController extends Controller
                 1146=>'tabela inexistente nesta base',
                 default=>'erro de base de dados',
             };
-            abort(503,'Extracto indisponível: '.$why.' (MySQL '.$code.'). Detalhe no registo do servidor.');
+            abort(503,'Extracto indisponível: '.$why.' (erro '.$code.').');
         }
     }
 

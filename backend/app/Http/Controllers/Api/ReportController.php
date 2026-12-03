@@ -155,7 +155,7 @@ final class ReportController extends Controller
             };
         } catch (\Illuminate\Database\QueryException $e) {
             report($e);
-            abort(503,'Relatório indisponível (MySQL '.((int)($e->errorInfo[1]??0)).'). Detalhe no registo do servidor.');
+            abort(503,'Relatório indisponível (erro '.((int)($e->errorInfo[1]??0)).'). Tente de novo.');
         }
         $branch=\App\Support\Branches::scope($this->who,$this->ag);
         $doc=$def+$out+['agencia'=>$branch!==null?\App\Support\Branches::label($branch):null,'emitido_em'=>now('Africa/Maputo')->format('Y-m-d H:i'),'emitido_por'=>$request->user()?->name];
@@ -678,7 +678,7 @@ final class ReportController extends Controller
     private function carteira(string $ini,string $fim): array
     {
         abort_if($fim<$ini,422,'A data final tem de ser igual ou posterior à inicial.');
-        abort_unless(\App\Support\Portfolio::ready(),503,'Carteiras ainda não instaladas. Na VPS execute: bash deploy/install-user-management.sh');
+        abort_unless(\App\Support\Portfolio::ready(),503,'Carteiras ainda não activadas. Contacte o suporte técnico.');
         $owners=DB::table('cis_contract_owner')->pluck('user_id','contrato')->map(fn($v)=>(int)$v)->all();
         $names=self::userNames();
         $per=[];
@@ -724,7 +724,7 @@ final class ReportController extends Controller
     private function agentes(string $ini,string $fim): array
     {
         abort_if($fim<$ini,422,'A data final tem de ser igual ou posterior à inicial.');
-        abort_unless(\App\Support\Portfolio::ready(),503,'Carteiras ainda não instaladas. Na VPS execute: bash deploy/install-user-management.sh');
+        abort_unless(\App\Support\Portfolio::ready(),503,'Carteiras ainda não activadas. Contacte o suporte técnico.');
         $own=DB::table('cis_client_owner')->get(['client_id','user_id','created_at']);
         $names=self::userNames();
         $byClient=[];$per=[];

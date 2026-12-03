@@ -135,7 +135,7 @@ final class LegacyContractPricing
             // Inteiros acima de 2^24 deixariam de ser representáveis exactamente.
             if ($capital>16777216 || $juros>16777216 || $pagar>16777216) {
                 throw ValidationException::withMessages(['montante'=>
-                    'Valor excede precisão exacta do FLOAT legado; operação bloqueada.']);
+                    'Valor demasiado grande para ser registado com exactidão; operação bloqueada.']);
             }
             if ($amortizacao<=0 || $amortizacao>$saldo || $juros<0 || $pagar<0
                 || $pagar!==$amortizacao+$juros) {

@@ -88,7 +88,7 @@ export default function DossierPanel({token,proposalId,clientId,onChange}:{token
  async function del(path:string,what:string){if(!window.confirm('Retirar '+what+'?'))return;
   try{setD(await req<Dossier>(token,'/cis/propostas/'+proposalId+path,'DELETE'));onChange?.();}catch(e){setError((e as Error).message);}}
  if(!d)return error?<div className="cis-table-error"><AlertCircle size={16}/>{error}</div>:null;
- if(!d.instalado)return <div className="cis-contract-notice"><AlertCircle size={17}/><span>O dossier do crédito (fiadores, garantias e documentos) ainda não está instalado. Na VPS execute: <code>bash deploy/install-credit-dossier.sh</code></span></div>;
+ if(!d.instalado)return <div className="cis-contract-notice"><AlertCircle size={17}/><span>O dossier do crédito (fiadores, garantias e documentos) ainda não está activado. Contacte o suporte técnico.</span></div>;
  const cov=d.verificacao.cobertura;const pct=cov?.pct??0;const need=cov?.pct_exigida??0;
  const G=(k:string,l:string,x:Record<string,unknown>={})=><label>{l}<input value={g[k]??''} onChange={e=>setG(v=>({...v,[k]:e.target.value}))} {...x}/></label>;
  const C=(k:string,l:string,x:Record<string,unknown>={})=><label>{l}<input value={c[k]??''} onChange={e=>setC(v=>({...v,[k]:e.target.value}))} {...x}/></label>;

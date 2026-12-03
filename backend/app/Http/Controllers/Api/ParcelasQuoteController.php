@@ -142,10 +142,10 @@ final class ParcelasQuoteController extends Controller
             'juros_ou_multa_calculados'=>self::amount($computedInterest),
             'total_calculado'=>self::amount($projected),
             'calculo'=>'Parcelas.frm: '.($mode==='multa'?'base × taxa/100':'base × (1 + taxa/100)'),
-            'arredondamento'=>'2 casas decimais, HALF_UP; sujeito a homologação versus Format do VBA',
+            'arredondamento'=>'2 casas decimais',
             'aviso'=>$mode==='multa'
-                ?'O Parcelas.frm consulta a taxa por faixa do valor dos juros, mesmo no modo juros de mora. A taxa contratual de juros de mora pode divergir. Taxa manual, quando escolhida, é apenas indicativa. Não cobrar nem lançar esta prévia.'
-                :'Valor de referência = Valor a Pagar - recebimento parcial. O VBA original usa txt_vpago alimentado por Valor Pago, podendo produzir saldo negativo. Taxa manual é simulação, não aprovação. Prévia sem criar/recalendarizar prestações.'
+                ?'A taxa é procurada pela faixa do valor dos juros, mesmo nos juros de mora; a taxa de mora do contrato pode ser diferente. A taxa manual é apenas indicativa. Esta prévia não cobra nem lança nada.'
+                :'Valor de referência = valor a pagar − recebimento parcial. A taxa manual é uma simulação, não uma aprovação. Esta prévia não cria nem altera prestações.'
         ];
         if($mode==='multa') {
             $response['taxa_multa_contrato']=$contractPenalty!==''?$contractPenalty:null;

@@ -30,7 +30,7 @@ class ParametrizacaoController
     private static function ready(): void
     {
         abort_unless(Schema::hasTable('cis_tabela_juros') && Schema::hasTable('cis_tipos_movimento'), 503,
-            'As tabelas de parametrização ainda não foram criadas no MySQL.');
+            'A parametrização ainda não está activada. Contacte o suporte técnico.');
     }
 
     private static function editable(): bool
@@ -90,7 +90,7 @@ class ParametrizacaoController
     public function guardarPrecos(Request $request): JsonResponse
     {
         self::admin($request); self::ready();
-        abort_unless(self::editable(), 503, 'Parametrização ainda não activada. Execute: bash deploy/install-company-settings.sh');
+        abort_unless(self::editable(), 503, 'Parametrização ainda não activada. Contacte o suporte técnico.');
         $rows = $request->input('faixas');
         abort_unless(is_array($rows) && count($rows) > 0 && count($rows) <= 60, 422, 'Indique entre 1 e 60 faixas.');
         $errs = []; $clean = [];
@@ -131,7 +131,7 @@ class ParametrizacaoController
     public function criarMovimento(Request $request): JsonResponse
     {
         self::admin($request); self::ready();
-        abort_unless(self::editable(), 503, 'Parametrização ainda não activada. Execute: bash deploy/install-company-settings.sh');
+        abort_unless(self::editable(), 503, 'Parametrização ainda não activada. Contacte o suporte técnico.');
         $tipo = (string)$request->input('tipo_movimento'); $desc = trim(preg_replace('/\s+/u', ' ', (string)$request->input('descricao')));
         $grupo = $request->input('grupo');
         $errs = [];
@@ -151,7 +151,7 @@ class ParametrizacaoController
     public function actualizarMovimento(Request $request, int $id): JsonResponse
     {
         self::admin($request); self::ready();
-        abort_unless(self::editable(), 503, 'Parametrização ainda não activada. Execute: bash deploy/install-company-settings.sh');
+        abort_unless(self::editable(), 503, 'Parametrização ainda não activada. Contacte o suporte técnico.');
         $m = DB::table('cis_tipos_movimento')->where('id', $id)->first();
         abort_unless($m, 404, 'Tipo de movimento inexistente.');
         $upd = []; $errs = [];

@@ -59,7 +59,7 @@ final class ContractOpeningController extends Controller
         if (!in_array($d['estrategia_calculo'],ContractCalculationStrategy::OPTIONS,true)
             || !ContractCalculationStrategy::compatible($d['tipo_juro'],$d['estrategia_calculo'])) {
             throw ValidationException::withMessages(['estrategia_calculo'=>
-                'Esta estratégia não está homologada para este tipo de juro no motor VBA.']);
+                'Esta estratégia não está disponível para este tipo de juro.']);
         }
         if (in_array($d['estrategia_calculo'], [
             ContractCalculationStrategy::TOTAL,
@@ -186,15 +186,15 @@ final class ContractOpeningController extends Controller
                         'Valor','Tipo de Movimento','Descrição','usuario']] as $table=>$columns) {
                     foreach ($columns as $column) {
                         abort_unless(isset($types[$table][$column]),503,
-                            'Esquema legado incompatível; nenhum registo foi gravado.');
+                            'Os dados dos contratos estão incompletos; nada foi gravado. Contacte o suporte técnico.');
                     }
                 }
                 abort_unless(str_contains(strtolower($types['Contractos']['Ordem']->EXTRA),'auto_increment')
                     && str_contains(strtolower($types['Extracto']['Nr']->EXTRA),'auto_increment'),503,
-                    'IDs legados sem AUTO_INCREMENT; nenhum registo foi gravado.');
+                    'Não foi possível numerar o registo; nada foi gravado. Contacte o suporte técnico.');
                 foreach (['Capital','Amortização'] as $c) {
                     abort_unless(in_array(strtolower($types['Contractos'][$c]->DATA_TYPE),
-                        ['int','integer'],true),503,'Tipo legado diferente do verificado.');
+                        ['int','integer'],true),503,'Dados dos contratos diferentes do esperado; nada foi gravado. Contacte o suporte técnico.');
                 }
 
                 $buyer = $db->table('Clientes')->where('ID',$d['cliente_id'])
@@ -340,8 +340,8 @@ final class ContractOpeningController extends Controller
             }, 1);
         } catch (\Illuminate\Database\QueryException $e) {
             report($e);
-            abort(503,'A base de dados recusou o desembolso (MySQL '.($e->errorInfo[1]??'?').'). Nada foi gravado. '
-                .'Verifique as permissões com: bash deploy/verify-contract-cash-flows.sh');
+            abort(503,'Não foi possível gravar o desembolso (erro '.($e->errorInfo[1]??'?').'). Nada foi gravado. '
+                .'Contacte o suporte técnico.');
         } finally {
             $db->select('SELECT RELEASE_LOCK(?)', ['cis_open_new_contract']);
             if ($proposalReserved && !isset($result)) ProposalController::release($proposalId);

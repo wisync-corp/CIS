@@ -21,7 +21,7 @@ export default function AnalyticsDashboard({token,visible=true,onProgress,onRead
   fetch(API+'/streamlit/sessao',{method:'POST',signal:ctrl.signal,credentials:'same-origin',headers:{Authorization:'Bearer '+token,Accept:'application/json'}})
    .then(response=>{
     if(!response.ok)throw new Error(response.status===403?'O Dashboard exige permissão de Relatórios.':'Não foi possível iniciar a sessão do Dashboard.');
-    progress(32,'A ligar ao motor de análise (Streamlit)');
+    progress(32,'A preparar os gráficos');
     return fetch('/dashboard/_stcore/health',{signal:ctrl.signal,cache:'no-store'});
    })
    .then(h=>{
@@ -73,9 +73,9 @@ export default function AnalyticsDashboard({token,visible=true,onProgress,onRead
  },[ready]);
 
  const tema=document.documentElement.dataset.theme||'fintech';
- return <section className={'cis-panel cis-analytics'+(visible?'':' cis-analytics-hidden')} aria-label="Dashboard Streamlit" aria-hidden={!visible}>
+ return <section className={'cis-panel cis-analytics'+(visible?'':' cis-analytics-hidden')} aria-label="Dashboard" aria-hidden={!visible}>
   {error?<div className="cis-table-error" role="alert">{error} <button type="button" className="cis-edit-action" onClick={()=>setAttempt(v=>v+1)}><RefreshCw size={15}/> Tentar novamente</button></div>
-   :ready?<iframe ref={frame} title="Dashboard Streamlit" src={'/dashboard/?tema='+encodeURIComponent(tema)} tabIndex={visible?0:-1} scrolling="no" style={{display:'block',width:'100%',height,minHeight:480,border:0,transition:'height .15s ease'}}/>
+   :ready?<iframe ref={frame} title="Dashboard" src={'/dashboard/?tema='+encodeURIComponent(tema)} tabIndex={visible?0:-1} scrolling="no" style={{display:'block',width:'100%',height,minHeight:480,border:0,transition:'height .15s ease'}}/>
    :<p role="status">A abrir o Dashboard…</p>}
  </section>;
 }

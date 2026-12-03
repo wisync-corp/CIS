@@ -24,7 +24,7 @@ export default function App(){
  return ()=>controller.abort();},[token]);
  async function login(event:FormEvent){event.preventDefault();setBusy(true);setError('');
   try{const response=await fetch(API+'/auth/login',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({email,password})});
-    if(!response.ok)throw new Error(response.status===422?'Credenciais inválidas.':'Não foi possível iniciar sessão. Verifique a API.');
+    if(!response.ok)throw new Error(response.status===422?'Credenciais inválidas.':'Não foi possível iniciar sessão. Tente de novo dentro de momentos.');
     const data:{token:string;user:User}=await response.json();
     sessionStorage.setItem('cis_token',data.token);setPassword('');setUser(data.user);setToken(data.token);
   }catch(err){setError(err instanceof Error?err.message:'Falha de autenticação.');}finally{setBusy(false);}

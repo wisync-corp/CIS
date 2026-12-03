@@ -27,7 +27,7 @@ export default function ClientSecondaryInfo({id,token,onClose}:{id:number;token:
    headers:{Authorization:'Bearer '+token,Accept:'application/json'},
    signal:controller.signal
   }).then(async response=>{
-   if(!response.ok)throw new Error(response.status===503?'Cadastro complementar ainda não está activado no servidor.':'Não foi possível consultar o cadastro complementar.');
+   if(!response.ok)throw new Error(response.status===503?'Cadastro complementar ainda não está activado. Contacte o suporte técnico.':'Não foi possível consultar o cadastro complementar.');
    return response.json() as Promise<Partial<Record<Field,string|null>>>;
   }).then(data=>{
    setForm(Object.fromEntries(fields.map(([k])=>[k,k==='melhor_horario_contacto'?(data[k]??'').slice(0,5):(data[k]??'')])) as FormValues);

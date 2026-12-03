@@ -29,7 +29,7 @@ export default function CollectionAgenda({token,onOpenContract,onSendReminders}:
    <div className="cis-prop-actions"><BranchFilter token={token} value={agencia} onChange={setAgencia}/>
     {a?.lembretes_por_enviar!=null&&<button type="button" className="cis-agenda-primary" disabled={busy||!a.lembretes_por_enviar} onClick={onSendReminders}><Send size={15}/> Lembretes de hoje ({a.lembretes_por_enviar})</button>}
     <button type="button" onClick={()=>void load()} disabled={busy}><RefreshCw size={15}/> Actualizar</button></div></div>
-  {a&&!a.instalado&&<div className="cis-contract-notice"><AlertTriangle size={17}/><span>Contactos e promessas ainda não instalados. Na VPS execute: <code>bash deploy/install-collection-contacts.sh</code></span></div>}
+  {a&&!a.instalado&&<div className="cis-contract-notice"><AlertTriangle size={17}/><span>Contactos e promessas ainda não estão activados. Contacte o suporte técnico.</span></div>}
   {error&&<div className="cis-table-error" role="alert"><AlertTriangle size={16}/>{error}</div>}
   {notice&&<div className="cis-msg-notice" role="status">{notice}</div>}
   {!a&&busy&&<p className="cis-panel cis-agenda-feedback" role="status">A carregar a agenda…</p>}

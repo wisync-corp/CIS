@@ -66,7 +66,7 @@ final class ProposalController extends Controller
 
     private function needReady(): void
     {
-        abort_unless(self::ready(), 503, 'Propostas de crédito ainda não instaladas. Na VPS execute: bash deploy/install-credit-proposals.sh');
+        abort_unless(self::ready(), 503, 'Propostas de crédito ainda não activadas. Contacte o suporte técnico.');
     }
 
     /** Propostas que o utilizador pode ver: todas (admin), da agência, ou só as suas/dos seus mutuários (agente). */

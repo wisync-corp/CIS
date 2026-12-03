@@ -23,7 +23,7 @@ class ConnectionStatusController extends Controller
                 && $database !== '' && (string) env('LEGACY_DB_USERNAME', '') !== '',
             'tls_ca_configured' => $tlsCaReady,
             'test_data_gate_open' => $testGate,
-            'records_access' => $testGate ? 'sujeito a autorizacao e permissao MySQL' : 'bloqueado',
+            'records_access' => $testGate ? 'sujeito a autorização' : 'bloqueado',
             'note' => 'Estado de configuracao apenas; nao testa TLS de sessao, grants ou conexao com dados reais.',
         ]);
     }

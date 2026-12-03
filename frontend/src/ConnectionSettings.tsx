@@ -32,7 +32,7 @@ export default function ConnectionSettings({token,role,theme,onThemeChange,onCha
   {grupo:'Empresa',items:[...COMPANY_SECTIONS.map(s=>({id:s.id,title:s.title,icon:s.icon})),{id:'email',title:'E-mail',icon:Mail}]},
   {grupo:'Parametrização',items:[{id:'precos',title:'Tabela de preços',icon:Table2},{id:'movimentos',title:'Tipos de movimento',icon:ArrowLeftRight},{id:'modelos',title:'Modelos de contrato',icon:FileSignature}]},
   {grupo:'Equipa',items:[{id:'utilizadores',title:'Utilizadores',icon:UsersRound},{id:'agencias',title:'Agências',icon:Building2},{id:'carteiras',title:'Carteiras',icon:Briefcase},{id:'conta',title:'A minha conta',icon:KeyRound}]},
-  {grupo:'Sistema',items:[{id:'aparencia',title:'Aparência',icon:Palette},{id:'glossario',title:'Glossário',icon:BookA},{id:'ligacao',title:'Ligação ao servidor',icon:Server}]}];
+  {grupo:'Sistema',items:[{id:'aparencia',title:'Aparência',icon:Palette},{id:'glossario',title:'Glossário',icon:BookA},{id:'ligacao',title:'Estado do sistema',icon:Server}]}];
  const nav=NAV.map(g=>({...g,items:g.items.filter(i=>i.id==='utilizadores'||i.id==='carteiras'?manageUsers:i.id==='agencias'?admin:i.id==='conta'||i.id==='aparencia'||i.id==='glossario'?true:admin)})).filter(g=>g.items.length);
  const [gq,setGq]=useState('');const [gTab,setGTab]=useState<'termos'|'funcoes'>('termos');
  const isCompany=COMPANY_SECTIONS.some(s=>s.id===tab);
@@ -90,16 +90,16 @@ export default function ConnectionSettings({token,role,theme,onThemeChange,onCha
     <p className="cis-msg-muted">Cada utilizador pode ainda estar numa agência (vê só os contratos e contas dessa agência) ou em todas. As funções são atribuídas em Definições › Utilizadores.</p></div>}
   </section>}
   {admin&&tab==='ligacao'&&<section className="cis-panel">
-   <div className="cis-panel-head"><div><h2>Estado da ligação MySQL</h2><p>Verificação de configuração, sem exposição de credenciais.</p></div><button type="button" className="cis-client-edit" onClick={()=>setReload(x=>x+1)} aria-label="Actualizar estado"><RefreshCw size={18}/></button></div>
-   <div className="cis-banner"><ShieldCheck size={20}/><div><b>As credenciais não devem ser introduzidas neste site.</b><p>Guarda os acessos apenas no ambiente privado do servidor. Esta página não apresenta palavras-passe ou chaves.</p></div></div>
+   <div className="cis-panel-head"><div><h2>Estado do sistema</h2><p>Verificação da configuração, sem mostrar credenciais.</p></div><button type="button" className="cis-client-edit" onClick={()=>setReload(x=>x+1)} aria-label="Actualizar estado"><RefreshCw size={18}/></button></div>
+   <div className="cis-banner"><ShieldCheck size={20}/><div><b>As credenciais não devem ser introduzidas neste site.</b><p>Os acessos ficam guardados apenas em ambiente privado. Esta página não mostra palavras-passe nem chaves.</p></div></div>
    {loading&&<p>A verificar a configuração…</p>}{error&&<div className="cis-table-error"><AlertCircle size={18}/>{error}</div>}
    {status&&<div className="cis-ledger">
-    <div><span className="cis-ledger-dot"/><span><b>API Laravel</b><small>Servidor CIS</small></span><strong>{status.backend}</strong></div>
-    <div><span className="cis-ledger-dot"/><span><b>Configuração MySQL</b><small>Presença das configurações de ligação</small></span><strong>{status.legacy_connection_configured?'Presente':'Incompleta'}</strong></div>
-    <div><span className="cis-ledger-dot"/><span><b>Certificado CA</b><small>Certificado opcional para ligações externas TLS</small></span><strong>{status.tls_ca_configured?'Configurado':'Não configurado'}</strong></div>
+    <div><span className="cis-ledger-dot"/><span><b>Serviço CIS</b><small>Funcionamento do sistema</small></span><strong>{status.backend}</strong></div>
+    <div><span className="cis-ledger-dot"/><span><b>Ligação aos dados</b><small>Configuração da ligação aos registos</small></span><strong>{status.legacy_connection_configured?'Presente':'Incompleta'}</strong></div>
+    <div><span className="cis-ledger-dot"/><span><b>Certificado de segurança</b><small>Opcional, para ligações externas</small></span><strong>{status.tls_ca_configured?'Configurado':'Não configurado'}</strong></div>
     <div><span className="cis-ledger-dot"/><span><b>Consulta financeira em testes</b><small>Não determina acesso à consulta privada de Mutuários</small></span><strong>{status.test_data_gate_open?'Aprovada':'Bloqueada'}</strong></div>
    </div>}
-   <p style={{marginTop:20}}>As informações acima indicam apenas configuração. Não comprovam a ligação efectiva, os privilégios MySQL ou a segurança TLS da sessão. O MySQL local do VPS permanece numa rede privada.</p>
+   <p style={{marginTop:20}}>Estas informações indicam apenas a configuração; os dados ficam numa rede privada.</p>
   </section>}
   </div>
  </div>;

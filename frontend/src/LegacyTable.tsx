@@ -1,7 +1,7 @@
 import {useEffect,useState} from 'react';
 import {useCan} from './perms';
 import {useBranches} from './branches';
-import {Search,RefreshCw,ChevronLeft,ChevronRight,LockKeyhole,Database,AlertCircle,ArrowUpRight,ArrowDownUp,ChevronUp,ChevronDown,Filter,UserPlus} from 'lucide-react';
+import {Search,RefreshCw,ChevronLeft,ChevronRight,LockKeyhole,AlertCircle,ArrowUpRight,ArrowDownUp,ChevronUp,ChevronDown,Filter,UserPlus} from 'lucide-react';
 import NewClient from './NewClient';
 import ClientProfile from './ClientProfile';
 import ContractProfile from './ContractProfile';
@@ -67,7 +67,7 @@ export default function LegacyTable({module,token,onProfileChange,openProposal,o
   if(endpoint!=='contractos')return;
   const controller=new AbortController();setStateError('');
   fetch(API+'/cis/contractos/estados'+bq,{headers:{Authorization:'Bearer '+token,Accept:'application/json'},signal:controller.signal})
-   .then(async response=>{if(!response.ok)throw new Error('Não foi possível carregar os estados registados no MySQL.');return response.json() as Promise<{states:string[]}>;})
+   .then(async response=>{if(!response.ok)throw new Error('Não foi possível carregar os estados registados.');return response.json() as Promise<{states:string[]}>;})
    .then(body=>setContractStates(Array.isArray(body.states)?body.states:[]))
    .catch(e=>{if(e.name!=='AbortError')setStateError(e.message);});
   return ()=>controller.abort();
@@ -104,7 +104,7 @@ export default function LegacyTable({module,token,onProfileChange,openProposal,o
  if(endpoint==='contractos'&&selectedContract!==null)return <ContractProfile numero={selectedContract} token={token} justCreated={newlyCreatedContract===selectedContract} onBack={()=>{setSelectedContract(null);setNewlyCreatedContract(null);setRefresh(v=>v+1);}}/>;
  if(!endpoint)return <section className="cis-panel cis-module-empty"><LockKeyhole size={32}/><h2>{module}</h2><p>Este módulo ainda não está disponível. As operações financeiras continuam sujeitas a validação.</p></section>;
  return <section className="cis-panel cis-list-panel">
-  <div className="cis-panel-head"><div><h2>{module==='Mutuários'?'Cadastro de mutuários':module==='Extractos'?'Movimentos do extracto':'Carteira de contratos'}</h2><p>Consulta da base MySQL · acesso condicionado ao perfil</p></div><div className="cis-contract-head-actions">{endpoint==='clientes'&&can('mutuarios.editar')&&<button className="cis-contract-draft-button" type="button" onClick={()=>{setSelected(null);setNewClient(true);}}><UserPlus size={16}/> Novo mutuário</button>}{endpoint==='contractos'&&can('contratos.abrir')&&<button className="cis-contract-draft-button" type="button" onClick={()=>setContractDraftOpen(true)}>Preparar contrato <ArrowUpRight size={16}/></button>}<span className="cis-list-tag"><Database size={14}/> MySQL</span></div></div>
+  <div className="cis-panel-head"><div><h2>{module==='Mutuários'?'Cadastro de mutuários':module==='Extractos'?'Movimentos do extracto':'Carteira de contratos'}</h2><p>Acesso de acordo com o seu perfil</p></div><div className="cis-contract-head-actions">{endpoint==='clientes'&&can('mutuarios.editar')&&<button className="cis-contract-draft-button" type="button" onClick={()=>{setSelected(null);setNewClient(true);}}><UserPlus size={16}/> Novo mutuário</button>}{endpoint==='contractos'&&can('contratos.abrir')&&<button className="cis-contract-draft-button" type="button" onClick={()=>setContractDraftOpen(true)}>Preparar contrato <ArrowUpRight size={16}/></button>}</div></div>
   {endpoint==='contractos'&&contractSummary&&<div className="cis-contract-summary" aria-label="Resumo dos contratos por estado">
    <button type="button" className={'cis-contract-summary-card '+(situationFilter===''?'selected':'')} aria-pressed={situationFilter===''} onClick={()=>{setSituationFilter('');setPage(1);}}>
     <span>Todos os contratos</span><strong>{contractSummary.total.toLocaleString('pt-MZ')}</strong><small>Contratos distintos</small>
@@ -129,7 +129,7 @@ export default function LegacyTable({module,token,onProfileChange,openProposal,o
    </select>
    {branches.minha===null&&branches.agencias.length>1&&<><label htmlFor="cis-contract-branch">Agência</label><select id="cis-contract-branch" value={branchFilter} onChange={e=>{setBranchFilter(e.target.value);setPage(1);}} aria-label="Filtrar por agência"><option value="">Todas as agências</option>{branches.agencias.map(b=><option key={b.id} value={b.id}>{b.nome}</option>)}</select></>}
    {(stateFilter||situationFilter||term)&&<button className="cis-clear-contract-filters" type="button" onClick={()=>{setStateFilter('');setSituationFilter('');setSearch('');setTerm('');setPage(1);}}>Limpar filtros</button>}
-   <span className="cis-contract-filters-note">Estados originais do MySQL · ordenação aplicada a todos os resultados</span>
+   <span className="cis-contract-filters-note">A ordenação aplica-se a todos os resultados</span>
   </div>}
   {endpoint==='contractos'&&stateError&&<div className="cis-table-error" role="alert">{stateError}</div>}
   {endpoint==='extracto'&&<div className="cis-extract-dates"><label>De <input type="date" value={startDate} onChange={e=>setStartDate(e.target.value)}/></label><label>Até <input type="date" value={endDate} onChange={e=>setEndDate(e.target.value)}/></label><span>Para aplicar datas, prima Enter no campo de pesquisa.</span></div>}

@@ -49,9 +49,9 @@ function monthAfter(date:string,months:number):string {
  return target.toISOString().slice(0,10);
 }
 const fields:Field[]=[
- {key:'cliente',label:'Mutuário',required:true,hint:'Seleccionado exclusivamente a partir dos mutuários reais existentes no MySQL.'},
+ {key:'cliente',label:'Mutuário',required:true,hint:'Escolha um mutuário já registado.'},
  {key:'cliente_id',label:'ID do mutuário',required:true,hint:'ID real obtido automaticamente após a selecção do mutuário.'},
- {key:'numero',label:'Número do contrato',hint:'Número provisório calculado pelo maior Nº da tabela Contractos. Será confirmado na gravação e pode mudar se outro contrato for criado primeiro.'},
+ {key:'numero',label:'Número do contrato',hint:'Número provisório. É confirmado ao gravar e pode mudar se outro contrato for criado primeiro.'},
  {key:'cidade',label:'Cidade',required:true},
  {key:'data_inicio',label:'Data de início / desembolso',type:'date',required:true,hint:'Data em que o dinheiro saiu da conta. O saldo considerado é o da conta nesse dia.'},
  {key:'data_final',label:'Data final prevista',type:'date',hint:'Calculada a partir da data de início e do prazo após a homologação.'},
@@ -59,13 +59,13 @@ const fields:Field[]=[
  {key:'conta_saida',label:'Conta / Caixa de saída do desembolso',required:true,hint:'O capital sai desta conta da Caixa; o contrato e o lançamento de Saída ficam associados a ela.'},
  {key:'saldo_disponivel',label:'Saldo disponível para desembolso (MT)',type:'number',hint:'Saldo da conta seleccionada. É revalidado ao gravar.'},
  {key:'tipo_juro',label:'Tipo de juro',type:'select',choices:['Fixo','Variável','Composto'],required:true},
- {key:'estrategia_calculo',label:'Sistema de amortização',type:'select',required:true,hint:'A estratégia depende do tipo de juro. Três fórmulas adicionais são regras CIS. A sua gravação exige testes e activação específica no servidor.'},
+ {key:'estrategia_calculo',label:'Sistema de amortização',type:'select',required:true,hint:'A estratégia depende do tipo de juro. Três fórmulas adicionais são regras CIS.'},
  {key:'periodo_tabela',label:'Período da tabela de juros (dias)',type:'select',choices:['15','30'],required:true,hint:'15 dias: 1 ou 2 semanas. 30 dias: 1, 2 ou 3 semanas e 1, 2 ou 3 meses.'},
  {key:'juros',label:'Taxa de juro (%)',type:'number',required:true,hint:'Para juro Fixo, consultada automaticamente na tabela de preços pelas condições indicadas.'},
  {key:'multa',label:'Taxa de juros de mora (%)',type:'number',required:true},
  {key:'prazo',label:'Prazo',type:'select',required:true,hint:'As opções mudam automaticamente conforme o período seleccionado.'},
  {key:'modalidade',label:'Periodicidade',type:'select',required:true,hint:'Conforme o prazo: semanal, mensal (apenas 2 ou 3 meses) ou prestação única.'},
- {key:'forma',label:'Forma de pagamento',type:'select',choices:['Transferência/Depósito Bancário','Transferência Móvel','Numerário'],required:true,hint:'Corresponde às três opções originais do VBA, com ortografia corrigida na interface.'},
+ {key:'forma',label:'Forma de pagamento',type:'select',choices:['Transferência/Depósito Bancário','Transferência Móvel','Numerário'],required:true},
  {key:'disponibilidade',label:'Meio de disponibilização do crédito',type:'select',choices:['Transferência/Depósito Bancário','Transferência Móvel','Numerário'],required:true,hint:'Forma de desembolso; o saldo e o Extracto exigem reconciliação antes de qualquer gravação.'},
 ];
 const groupings=[
@@ -213,7 +213,7 @@ export default function ContractDraft({onBack,onContractCreated,token,proposalId
     montante:values.quantia,periodo_dias:periodo
    }),{headers:{Authorization:'Bearer '+token,Accept:'application/json'},signal:controller.signal})
     .then(async res=>{
-     if(!res.ok)throw new Error(res.status===503?'A tabela de preços ainda não está activada no MySQL.':'Não foi possível consultar a tabela de juros.');
+     if(!res.ok)throw new Error(res.status===503?'A tabela de preços ainda não está activada.':'Não foi possível consultar a tabela de juros.');
      return res.json() as Promise<InterestQuote>;
     })
     .then(value=>{if(!controller.signal.aborted){setQuote(value);setQuoteKey(key);}})
@@ -302,7 +302,7 @@ export default function ContractDraft({onBack,onContractCreated,token,proposalId
    });
    if(!result.ok){
     if(result.status===422)throw new Error('Existem dados inválidos. Verifique os campos preenchidos.');
-    throw new Error(result.status===503?'A validação privada ainda não foi activada.':'Não foi possível validar os dados no servidor.');
+    throw new Error(result.status===503?'A validação privada ainda não foi activada.':'Não foi possível validar os dados.');
    }
    const body=await result.json() as OpeningReview;
    setReview(body);setChecked(true);
@@ -311,7 +311,7 @@ export default function ContractDraft({onBack,onContractCreated,token,proposalId
     try{setPreview(previewContractVba({montante:Number(values.quantia),taxa:Number(fixedRate?quote?.taxa:values.juros),tipo:tipo as 'Fixo'|'Variável'|'Composto',modalidade:modalidade as 'Mensal'|'Semanal'|'Uma Parcela',prazoMeses,dataInicio:values.data_inicio,estrategia:strategySelected as import('./contractVbaPreview').Strategy,prazo:selectedTerm,periodoDias:Number(periodo)}));}
     catch(e){setPreviewError(e instanceof Error?e.message:'Não foi possível preparar o plano.');}
    }
-   setMessage('Verificação concluída no Laravel, sem criar contrato ou movimento financeiro.');
+   setMessage('Verificação concluída, sem criar contrato nem movimento financeiro.');
   }catch(error){setReviewError(error instanceof Error?error.message:'Erro na validação.');}
   finally{setReviewBusy(false);}
  };
@@ -351,7 +351,7 @@ export default function ContractDraft({onBack,onContractCreated,token,proposalId
    const payload=await res.json().catch(()=>null) as {numero?:string;prestacoes?:number;desembolso?:string|number;message?:string;errors?:Record<string,string[]>}|null;
    if(!res.ok){
     const details=payload?.errors?Object.values(payload.errors).flat().join(' '):payload?.message;
-    throw new Error(res.status===503?'A abertura real ainda não está activada no servidor.':res.status===409?(details||'Conflito: confirme se o contrato já foi criado antes de tentar novamente.'):(details||'O servidor rejeitou a abertura; nada deve ser presumido como gravado.'));
+    throw new Error(res.status===503?'A abertura de contratos ainda não está activada. Contacte o suporte técnico.':res.status===409?(details||'Conflito: confirme se o contrato já foi criado antes de tentar novamente.'):(details||'A abertura foi recusada; nada foi gravado.'));
    }
    if(!payload?.numero||payload.prestacoes===undefined||payload.desembolso===undefined)throw new Error('Resposta inesperada: confirme a carteira antes de repetir.');
    setOpenedContract({numero:payload.numero,prestacoes:payload.prestacoes,desembolso:payload.desembolso});
@@ -364,7 +364,7 @@ export default function ContractDraft({onBack,onContractCreated,token,proposalId
   <div className="cis-profile-back"><button type="button" onClick={onBack}><ArrowLeft size={18}/> Voltar aos contratos</button><span>Contratos / Preparação de novo contrato</span></div>
   <header className="cis-profile-hero"><div className="cis-profile-avatar"><FilePlus2 size={29}/></div><div className="cis-profile-heading"><span>NOVO CONTRATO</span><h2>Preparar novo contrato</h2><p>Preencha os dados, valide e confirme o desembolso</p></div></header>
   {operational&&(()=>{const off=[!operational.abertura_desembolso_prontos&&'abertura e desembolso',!operational.semanal_pronto&&'prestações semanais',!operational.cobranca_pronta&&'cobrança',!operational.formulas_adicionais_prontas&&'fórmulas adicionais'].filter(Boolean) as string[];
-   return off.length?<div className="cis-contract-notice" role="status"><LockKeyhole size={18}/><span><strong>Ainda não activado no servidor:</strong> {off.join(', ')}. Peça ao administrador para concluir a activação.</span></div>:null;})()}
+   return off.length?<div className="cis-contract-notice" role="status"><LockKeyhole size={18}/><span><strong>Ainda não activado:</strong> {off.join(', ')}. Peça ao administrador para concluir a activação.</span></div>:null;})()}
   {proposalsInstalled&&<section className="cis-panel cis-contract-draft-section cis-prop-pick">
    <h3><ShieldCheck size={20}/>Proposta de crédito aprovada</h3>
    {proposals&&proposals.length===0?<p className="cis-msg-muted">Não há propostas aprovadas por desembolsar. Crie a proposta em «Propostas» e aguarde a aprovação.</p>:
@@ -442,22 +442,22 @@ export default function ContractDraft({onBack,onContractCreated,token,proposalId
    })}</div>
   </section>)}
   <section className="cis-panel cis-contract-draft-section"><h3><CalendarDays size={20}/> Plano de pagamentos · preparação</h3>
-   <div className="cis-contract-draft-count"><span>{weeklyTerm?'N.º de prestações semanais (pendente de regra)':'N.º previsto de prestações (regra do VBA)'}</span><strong>{numeroPrestacoes??'—'}</strong></div>
-   <p>{unsupportedSchedule?'Prestações semanais de 7 em 7 dias; no prazo mensal o último vencimento coincide com a data final. A gravação requer aprovação separada dos cálculos semanais.':'Para os prazos mensais, as datas seguem DateAdd do VBA (adicionar meses ao início). O plano financeiro indicativo surge depois de validar os dados.'} Nenhuma operação é gravada nesta etapa.</p>
-   {unsupportedSchedule&&dataFinal&&<p><strong>Data final:</strong> {dataFinal.split('-').reverse().join('/')} · período semanal sujeito à activação autorizada no VPS.</p>}
+   <div className="cis-contract-draft-count"><span>{weeklyTerm?'N.º de prestações semanais (pendente de regra)':'N.º previsto de prestações'}</span><strong>{numeroPrestacoes??'—'}</strong></div>
+   <p>{unsupportedSchedule?'Prestações semanais de 7 em 7 dias; no prazo mensal o último vencimento coincide com a data final. A gravação requer aprovação separada dos cálculos semanais.':'Nos prazos mensais, cada vencimento soma um mês ao anterior. O plano financeiro indicativo surge depois de validar os dados.'} Nenhuma operação é gravada nesta etapa.</p>
+   {unsupportedSchedule&&dataFinal&&<p><strong>Data final:</strong> {dataFinal.split('-').reverse().join('/')} · período semanal ainda sujeito a activação.</p>}
    {dates.length>0&&<div className="cis-contract-date-preview">{dates.map((date,i)=><div key={i}><strong>Prestação {i+1}</strong><time dateTime={date}>{date.split('-').reverse().join('/')}</time></div>)}</div>}
   </section>
   <section className="cis-panel cis-contract-draft-section"><h3><BadgePlus size={20}/> Criar e desembolsar crédito</h3>
    <p>Esta página destina-se exclusivamente à abertura de um novo contrato. As prestações reais só existem depois da abertura confirmada.</p>
-   <div className="cis-contract-notice"><LockKeyhole size={17}/><span>Para aumentar crédito ou consultar cobranças, abra a ficha de um contrato já existente e seleccione a prestação correspondente. A abertura real é verificada e protegida contra valores não suportados pelo esquema legado.</span></div>
+   <div className="cis-contract-notice"><LockKeyhole size={17}/><span>Para aumentar crédito ou consultar cobranças, abra a ficha de um contrato já existente e seleccione a prestação correspondente. Os valores são verificados antes de gravar.</span></div>
   </section>
-  <section className="cis-panel cis-contract-draft-section" id="cis-contract-final-review"><h3><CalendarDays size={20}/> Regras de prazo e prestações do VBA</h3>
+  <section className="cis-panel cis-contract-draft-section" id="cis-contract-final-review"><h3><CalendarDays size={20}/> Regras de prazo e prestações</h3>
    <p>A data de início é preenchida automaticamente com o dia actual em Moçambique, mas pode ser alterada. Uma semana admite prestação única; duas ou três semanas admitem periodicidade semanal ou prestação única; um mês admite semanal ou prestação única; dois ou três meses admitem semanal, mensal ou prestação única. O calendário semanal está implementado, mas a gravação depende dos testes e da activação segura. Juros compostos semanais ainda aguardam definição da taxa equivalente.</p>
    {checked&&<div role="status" className="cis-contract-notice">{message}</div>}
    {reviewError&&<div className="cis-table-error" role="alert">{reviewError}</div>}
    {previewError&&<div className="cis-table-error" role="alert">{previewError}</div>}
    {preview&&<div className="cis-contract-plan-preview"><h4>Pré-visualização das prestações · estratégia seleccionada</h4>
-    <p>Prévia sem gravação, segundo a estratégia seleccionada. Regra CIS: valores em MT inteiros com arredondamento para cima e capital totalmente reconciliado. As fórmulas novas são extensões ao VBA original.</p>
+    <p>Prévia sem gravação, segundo a estratégia seleccionada. Regra CIS: valores em MT inteiros com arredondamento para cima e capital totalmente reconciliado.</p>
     <div className="cis-table-scroll"><table><thead><tr>{['Prestação','Vencimento','Capital (MT)','Amortização (MT)','Juros (MT)','Valor da prestação (MT)','Estado'].map(label=><th key={label}>{label}</th>)}</tr></thead><tbody>{preview.linhas.map(row=><tr key={row.parcela}>
      <td>{row.parcela}</td><td>{row.vencimento.split('-').reverse().join('/')}</td>{[row.capital,row.amortizacao,row.juros,row.valorPagar].map((amount,index)=><td key={index}>{new Intl.NumberFormat('pt-MZ',{maximumFractionDigits:0}).format(amount)}</td>)}<td>{row.estado}</td>
     </tr>)}</tbody></table></div><p>Total previsto: {new Intl.NumberFormat('pt-MZ',{maximumFractionDigits:0}).format(preview.totalPagar)} MT · Juros: {new Intl.NumberFormat('pt-MZ',{maximumFractionDigits:0}).format(preview.totalJuros)} MT.
@@ -483,9 +483,9 @@ export default function ContractDraft({onBack,onContractCreated,token,proposalId
       <label>Referência do comprovativo <input type="text" maxLength={60} value={disbursementRef} onChange={e=>setDisbursementRef(e.target.value)} placeholder="Recibo, transferência ou M-Pesa"/><small>Fica gravada no Extracto e no histórico.</small></label>
      </div>
      <button type="button" className="cis-contract-draft-button" disabled={!confirmedDisbursement||!chosenAccount||!accountCovers||disbursementRef.trim().length<4||openingBusy||openingCooldownSeconds>0} onClick={()=>void openContract()}>{openingBusy?'A gravar contrato e desembolso…':openingCooldownSeconds>0?'Aguarde '+openingCooldownSeconds+' s (limite de segurança)':'Criar contrato e registar desembolso'}</button>
-    </>:<p>{review.pendencias[review.pendencias.length-1]??'Abertura com desembolso ainda não activada neste servidor.'}</p>}
+    </>:<p>{review.pendencias[review.pendencias.length-1]??'Abertura com desembolso ainda não activada.'}</p>}
    </div>}
-   <div className="cis-edit-actions"><button type="reset" disabled={openingBusy||!!openedContract}><RotateCcw size={16}/> Limpar formulário</button><button type="submit" disabled={reviewBusy||openingBusy||!!openedContract}>{reviewBusy?"A validar no servidor…":"Validar abertura no servidor"}</button></div>
+   <div className="cis-edit-actions"><button type="reset" disabled={openingBusy||!!openedContract}><RotateCcw size={16}/> Limpar formulário</button><button type="submit" disabled={reviewBusy||openingBusy||!!openedContract}>{reviewBusy?"A validar…":"Validar abertura"}</button></div>
   </section></form>
  </section>;
 }
