@@ -1,7 +1,7 @@
 import {useRef,useState} from 'react';
 
 const API=import.meta.env.VITE_API_URL||'/api';
-const labels={salarial:'Processamento Salarial',encargos:'Encargos Sociais e Fiscais'};
+const labels={salarial:'Processamento Salarial',encargos:'Encargos Sociais e Fiscais',efectivo:'Quadro de Pessoal',movimentacao:'Movimentação de Pessoal'};
 type Kind=keyof typeof labels;
 type Report={title:string;meta:string[];tables:{title:string;columns:string[];rows:string[][]}[]};
 const escape=(s:string)=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
@@ -10,7 +10,7 @@ function printable(report:Report){
  const tables=report.tables.map(table=>'<section><h2>'+escape(table.title)+'</h2><table><thead><tr>'+
   table.columns.map(c=>'<th>'+escape(c)+'</th>').join('')+'</tr></thead><tbody>'+
   (table.rows.length?table.rows.map(row=>'<tr>'+row.map(cell=>'<td>'+escape(cell)+'</td>').join('')+'</tr>').join('')
-   :'<tr><td colspan="'+table.columns.length+'">Sem lançamentos finalizados.</td></tr>')+'</tbody></table></section>').join('');
+   :'<tr><td colspan="'+table.columns.length+'">Sem registos para os filtros seleccionados.</td></tr>')+'</tbody></table></section>').join('');
  return '<!doctype html><html lang="pt"><meta charset="utf-8"><title>'+escape(report.title)+'</title><style>'+
   '@page{size:A4 landscape;margin:12mm}body{font:12px system-ui,sans-serif;color:#211936;margin:16px}'+
   'h1{font-size:22px;margin:0 0 12px}h2{font-size:14px;margin:18px 0 5px;break-after:avoid}p{margin:4px 0}'+
@@ -33,7 +33,7 @@ export default function RhFormalReports({token,period,company}:{token:string;per
    if(!r.ok){const data=await r.json().catch(()=>({}));throw Error(data.message||'Não foi possível gerar o relatório.');}
    if(!word){setReport(await r.json());return;}
    const url=URL.createObjectURL(await r.blob());
-   const link=document.createElement('a');link.href=url;link.download=kind+'-'+period+'.docx';link.click();
+   const link=document.createElement('a');link.href=url;link.download=kind+'-'+(kind==='efectivo'||kind==='movimentacao'?period.slice(0,4):period)+'.docx';link.click();
    setTimeout(()=>URL.revokeObjectURL(url),1000);
   }catch(e){setError((e as Error).message);}
   finally{setBusy(false);}
@@ -43,6 +43,8 @@ export default function RhFormalReports({token,period,company}:{token:string;per
    <select value={kind} disabled={busy} onChange={e=>{setKind(e.target.value as Kind);setReport(null);setError('');}}>
     {Object.entries(labels).map(([key,label])=><option key={key} value={key}>{label}</option>)}
    </select></label></div>
+  {kind==='efectivo'&&<p className="rh-note">O quadro apresenta o cadastro activo à data de emissão.</p>}
+  {kind==='movimentacao'&&<p className="rh-note">O relatório abrange o ano {period.slice(0,4)}.</p>}
   <div className="cis-prop-actions">
    <button type="button" className="rh-primary" disabled={busy} onClick={()=>void request()}>Pré-visualizar</button>
    <button type="button" className="cis-edit-action" disabled={busy||!report} onClick={()=>frame.current?.contentWindow?.print()}>Imprimir / Guardar PDF</button>
