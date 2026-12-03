@@ -1,6 +1,6 @@
 // Documentos do CIS em PDF para descarregar ou anexar às mensagens.
 import {toCanvas} from 'html-to-image';
-import {jsPDF,AcroFormListBox} from 'jspdf';
+import {jsPDF} from 'jspdf';
 
 const LIMIT=6_500_000; // a extensão aceita até ~7,5 MB em data URL
 // Largura fixa do documento ao gerar o PDF: uma folha A4 (210 mm) a 96 ppp. Assim as tabelas têm
@@ -13,7 +13,7 @@ function toBase64(buf:ArrayBuffer){
  return btoa(bin);
 }
 
-export type PdfLayout='scroll'|'paginated'|'continuous';
+export type PdfLayout='paginated'|'continuous';
 
 type Region={top:number;bottom:number;headTop:number;headBottom:number};
 
@@ -44,7 +44,6 @@ export async function documentPdf(el:HTMLElement,title:string,layout:PdfLayout='
  if(a4){el.style.width=A4_PX+'px';el.style.maxWidth='none';}
  await new Promise(r=>requestAnimationFrame(()=>r(null)));
  try{
-  if(layout==='scroll')return await scrollPdf(el,title);
   const {cuts,tables}=layoutOf(el);
   const opts={backgroundColor:'#ffffff',cacheBust:true,width:el.offsetWidth,height:el.scrollHeight,style:{margin:'0',transform:'none',boxShadow:'none',borderRadius:'0'}};
   for(const [pixelRatio,quality] of [[2,0.9],[1.6,0.85],[1.3,0.8]] as const){
@@ -100,121 +99,4 @@ export async function documentPdf(el:HTMLElement,title:string,layout:PdfLayout='
   if(saved===null)el.removeAttribute('style');else el.setAttribute('style',saved);
  }
 }
-
-type Col={label:string;num:boolean;w:number};
-/** Formata uma linha em colunas de largura fixa (letra monoespaçada). */
-function line(cells:string[],cols:Col[]){
- return cols.map((c,i)=>{let v=(cells[i]??'').replace(/\s+/g,' ').trim();if(v.length>c.w)v=v.slice(0,Math.max(1,c.w-1))+'.';return c.num?v.padStart(c.w):v.padEnd(c.w);}).join(' ');
-}
-/** Cabeçalho em várias linhas: cada título quebra por palavras dentro da largura da coluna. */
-function headLines(cols:Col[]){
- const parts=cols.map(c=>{const out:string[]=[];let cur='';for(const word of c.label.split(' ')){const w=word.length>c.w?word.slice(0,c.w):word;if(!cur)cur=w;else if((cur+' '+w).length<=c.w)cur+=' '+w;else{out.push(cur);cur=w;}}if(cur)out.push(cur);return out;});
- const n=Math.min(3,Math.max(1,...parts.map(p=>p.length)));
- return Array.from({length:n},(_,i)=>line(parts.map(p=>i===n-1?p.slice(i).join(' '):p[i]??''),cols));
-}
-/** Larguras das colunas (em caracteres) para caber na largura da página. */
-function widths(head:string[],rows:string[][],num:boolean[],max:number):Col[]{
- const w=head.map((h,i)=>Math.max(Math.min(Math.max(...h.split(' ').map(x=>x.length)),12),...rows.map(r=>(r[i]??'').replace(/\s+/g,' ').trim().length),3));
- const room=max-(w.length-1);
- while(w.reduce((a,b)=>a+b,0)>room){const i=w.indexOf(Math.max(...w));if(w[i]<=4)break;w[i]--;}
- return head.map((label,i)=>({label,num:num[i],w:w[i]}));
-}
-
-/**
- * Uma única folha A4: o topo (cabeçalho, mutuário e totais) como no ecrã e cada tabela numa caixa de
- * tamanho fixo. Se as linhas não couberem, a caixa é uma lista com scroll dentro do PDF
- * (Adobe Reader, Chrome, Edge, Firefox); a folha nunca passa de uma página.
- */
-async function scrollPdf(el:HTMLElement,title:string):Promise<string>{
- const base=el.getBoundingClientRect().top;
- const blocks=[...el.querySelectorAll<HTMLElement>('.cis-evidence-tbl')];
- const firstSection=blocks[0]?.closest('section')??null;
- const topEnd=firstSection?firstSection.getBoundingClientRect().top-base:el.scrollHeight;
- const canvas=await toCanvas(el,{backgroundColor:'#ffffff',cacheBust:true,width:el.offsetWidth,height:el.scrollHeight,pixelRatio:2,
-  style:{margin:'0',transform:'none',boxShadow:'none',borderRadius:'0'}});
- const k=canvas.width/el.offsetWidth;
- const margin=10,pageW=210-2*margin;
- const pxPerMm=canvas.width/pageW;
- // Sem compressão: com ela o jsPDF grava mal o formulário (as listas com scroll).
- const pdf=new jsPDF({orientation:'portrait',unit:'mm',format:'a4'});
- pdf.setProperties({title,creator:'CIS · Powered by WiSync'});
- // Topo do documento (até à primeira tabela).
- const topH=Math.round(topEnd*k);
- const part=document.createElement('canvas');part.width=canvas.width;part.height=Math.max(1,topH);
- const ctx=part.getContext('2d')!;ctx.fillStyle='#fff';ctx.fillRect(0,0,part.width,part.height);ctx.drawImage(canvas,0,0,canvas.width,topH,0,0,canvas.width,topH);
- const topMm=topH/pxPerMm;
- pdf.addImage(part.toDataURL('image/jpeg',0.92),'JPEG',margin,margin,pageW,topMm,undefined,'FAST');
- // Tabelas lidas do documento.
- const specs=blocks.map(b=>{
-  const t=b.querySelector('table')!;
-  const head=[...t.querySelectorAll('thead th')].map(th=>(th as HTMLElement).innerText.replace(/\s+/g,' ').trim());
-  const num=[...t.querySelectorAll('thead th')].map(th=>th.classList.contains('num'));
-  const rows=[...t.querySelectorAll('tbody tr')].map(tr=>[...tr.querySelectorAll('td')].map(td=>(td as HTMLElement).innerText));
-  const bodyNum=t.querySelector('tbody tr')?[...t.querySelectorAll('tbody tr:first-child td')].map(td=>td.classList.contains('num')):num;
-  const name=(b.closest('section')?.querySelector('h2') as HTMLElement|null)?.innerText.trim()??'';
-  return {name,head,num:head.map((_,i)=>num[i]||bodyNum[i]||false),rows};
- });
- const fs=6.6,charMm=fs*0.6*25.4/72,lineMm=fs*1.18*25.4/72;
- const maxChars=Math.floor(pageW/charMm);
- const footerMm=12,titleMm=5;
- const heads=specs.map(sp=>headLines(widths(sp.head,sp.rows,sp.num,maxChars)));
- let y=margin+topMm+2;
- const avail=297-margin-footerMm-y;
- // Altura de cada caixa: o que precisa, sem passar do espaço; o espaço em falta é dividido pelas tabelas grandes.
- const need=specs.map(s=>Math.max(1,s.rows.length)*lineMm+1.5);
- const fixed=heads.reduce((a,h)=>a+titleMm+h.length*lineMm+1.6+3,0);
- let room=avail-fixed;
- const boxes=need.slice();
- if(need.reduce((a,b)=>a+b,0)>room){
-  const order=need.map((n,i)=>i).sort((a,b)=>need[a]-need[b]);
-  let left=room,count=order.length;
-  for(const i of order){const share=left/count;boxes[i]=Math.min(need[i],share);left-=boxes[i];count--;}
- }
- let scrolls=0;
- specs.forEach((s,ti)=>{
-  pdf.setFont('helvetica','bold');pdf.setFontSize(8.5);pdf.setTextColor(16,24,40);
-  pdf.text(s.name.toUpperCase(),margin,y+3.2);
-  const cols=widths(s.head,s.rows,s.num,maxChars);
-  const shown=Math.floor((boxes[ti]-1.5)/lineMm);
-  const over=s.rows.length>shown;
-  if(over){pdf.setFont('helvetica','normal');pdf.setFontSize(7);pdf.setTextColor(102,112,133);
-   pdf.text(s.rows.length+' linhas · role dentro da tabela para ver todas',margin+pageW,y+3.2,{align:'right'});}
-  y+=titleMm;
-  const headMm=heads[ti].length*lineMm+1.6;
-  pdf.setFillColor(242,244,247);pdf.rect(margin,y,pageW,headMm,'F');
-  pdf.setFont('courier','bold');pdf.setFontSize(fs);pdf.setTextColor(16,24,40);
-  heads[ti].forEach((h,i)=>pdf.text(h,margin+0.8,y+lineMm*(i+1)));
-  y+=headMm;
-  const h=Math.max(lineMm+1.5,boxes[ti]);
-  pdf.setDrawColor(208,213,221);pdf.setLineWidth(0.2);pdf.rect(margin,y,pageW,h);
-  const texts=s.rows.map(r=>line(r,cols));
-  if(!texts.length){pdf.setFont('helvetica','normal');pdf.setFontSize(7);pdf.text('Sem registos.',margin+1,y+lineMm);}
-  else if(!over){pdf.setFont('courier','normal');pdf.setFontSize(fs);pdf.setTextColor(16,24,40);
-   texts.forEach((t,i)=>pdf.text(t,margin+0.8,y+lineMm*(i+1)));}
-  else{
-   const lb=new AcroFormListBox();
-   lb.fieldName='tabela_'+(ti+1);lb.x=margin+0.3;lb.y=y+0.3;lb.width=pageW-0.6;lb.height=h-0.6;
-   lb.fontName='courier';lb.fontSize=fs;lb.setOptions(texts);lb.showWhenPrinted=true;
-   pdf.addField(lb);scrolls++;
-  }
-  y+=h+3;
- });
- // Rodapé.
- const foot=(el.querySelector('footer') as HTMLElement|null)?.innerText.replace(/\s+/g,' ').trim()??'';
- pdf.setFont('helvetica','normal');pdf.setFontSize(7);pdf.setTextColor(102,112,133);
- pdf.line(margin,297-margin-footerMm+2,210-margin,297-margin-footerMm+2);
- pdf.text(pdf.splitTextToSize(foot,pageW),margin,297-margin-footerMm+5.5);
- if(scrolls)pdf.text('As tabelas com muitas linhas têm scroll próprio (Adobe Reader, Chrome, Edge ou Firefox no computador).',margin,297-margin);
- if(scrolls){
-  // O jsPDF não grava a fonte das listas: acrescenta-a (/DR) e pede ao leitor que desenhe as listas.
-  // O número do objecto da fonte só existe depois de uma primeira geração.
-  const root=(pdf.internal as unknown as {acroformPlugin:{acroFormDictionaryRoot:object}}).acroformPlugin.acroFormDictionaryRoot;
-  const font=(pdf.internal as unknown as {getFont:(n:string,s:string)=>{id:string;objectNumber?:number}}).getFont('courier','normal');
-  Object.defineProperty(root,'NeedAppearances',{value:'true',configurable:false,enumerable:false});
-  Object.defineProperty(root,'DR',{get:()=>font.objectNumber?`<< /Font << /${font.id} ${font.objectNumber} 0 R >> >>`:undefined,configurable:false,enumerable:false});
-  pdf.output('arraybuffer');
- }
- return 'data:application/pdf;base64,'+toBase64(pdf.output('arraybuffer'));
-}
-
 export const fileName=(s:string,ext='pdf')=>s.normalize('NFC').replace(/[^\p{L}\p{M}\p{N}_.-]+/gu,'_').replace(/_+/g,'_')+'.'+ext;

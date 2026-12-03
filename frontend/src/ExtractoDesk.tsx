@@ -112,7 +112,7 @@ export default function ExtractoDesk({token,role,preset,onClearPreset,onOpenCont
  const [msgContract,setMsgContract]=useState<string|null>(null);
  const evidenceRef=useRef<HTMLElement>(null);
  const geralRef=useRef<HTMLElement>(null);
- const [pdfLayout,setPdfLayout]=useState<PdfLayout>('scroll');
+ const [pdfLayout,setPdfLayout]=useState<PdfLayout>('paginated');
  const [pdfBusy,setPdfBusy]=useState(false);
  const [msgPreset,setMsgPreset]=useState<MessagePreset|null>(null),[sendBusy,setSendBusy]=useState(false);const [geralDoc,setGeralDoc]=useState<GeralEvidence|null>(null);const [evidenceBusy,setEvidenceBusy]=useState(false);
  const headers={Authorization:'Bearer '+token,Accept:'application/json'};
@@ -216,8 +216,8 @@ export default function ExtractoDesk({token,role,preset,onClearPreset,onOpenCont
  }
 
  const pdfFormat=<label className="cis-evidence-format">Formato do PDF
-  <select value={pdfLayout} disabled={sendBusy||pdfBusy} onChange={e=>setPdfLayout(e.target.value as PdfLayout)}>
-   <option value="scroll">Uma folha A4 (tabelas com scroll)</option><option value="paginated">A4 em várias páginas</option><option value="continuous">Página única (longa)</option>
+  <select value={pdfLayout} disabled={sendBusy||pdfBusy} onChange={e=>setPdfLayout(e.target.value==='continuous'?'continuous':'paginated')}>
+   <option value="paginated">A4 vertical (páginas)</option><option value="continuous">Página única (longa)</option>
   </select>
  </label>;
 
