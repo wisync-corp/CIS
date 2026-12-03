@@ -1529,7 +1529,9 @@ ok((float)$pv($admin,['mora'=>['tipo'=>'empresa','decisao'=>'dispensar','motivo'
 $e9=$mk(['Nr do Contracto'=>'ENC-009','Nº'=>9009,'Data de Cobrança'=>now($tz)->subDays(70)->toDateString(),'Data de Inicio'=>now($tz)->subDays(100)->toDateString()]);
 $set('limite_mensal_dias_mora','5');$set('mora_tecto_pct','0');
 $q9=data($CCx->preview(req('/x',['data_pagamento'=>$td,'cobrar_multa'=>false],$admin),'ENC-009',$e9));
-ok($q9['mora_detalhe']['periodos']<=15 && $q9['mora_detalhe']['periodos']>=10,'limite mensal: no máximo 5 dias de mora por mês civil ('.$q9['mora_detalhe']['periodos'].' dias em ~3 meses)');
+// O atraso de 70 dias atravessa 3 ou 4 meses civis consoante o dia de hoje: no máximo 5 dias por mês.
+$months9=(int)now($tz)->subDays(70)->startOfMonth()->diffInMonths(now($tz)->startOfMonth())+1;
+ok($q9['mora_detalhe']['periodos']<=5*$months9 && $q9['mora_detalhe']['periodos']>=10,'limite mensal: no máximo 5 dias de mora por mês civil ('.$q9['mora_detalhe']['periodos'].' dias em '.$months9.' meses)');
 $set('limite_mensal_dias_mora','30');
 // Renovação com encargos
 $set('mora_tecto_pct','2');$set('taxa_renovacao','2');
