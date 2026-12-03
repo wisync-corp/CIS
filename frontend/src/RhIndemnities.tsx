@@ -1,3 +1,4 @@
+import RhIndemnityPlan from './RhIndemnityPlan';
 // Indemnizações de RH: resumo, plano de pagamentos por colaborador, nova indemnização com prévia e pagamentos.
 import {useEffect,useMemo,useState,type FormEvent} from 'react';
 import {AlertTriangle,CalendarClock,CheckCircle2,ChevronDown,HandCoins,Plus,Scale,Wallet,X} from 'lucide-react';
@@ -7,7 +8,7 @@ import {Badge,Chips,Empty,Pager,SearchBar,date,money,monthName} from './rh/ui';
 const API=import.meta.env.VITE_API_URL||'/api';
 type Inst={id:number;reference_date:string;revision:number;details:{amount:string;text?:string;paid_on?:string;payment_reference?:string}};
 type Indemnity={id:number;employee_id:number;reference_date:string;name:string;code:string;company:string;
- details:{amount:string;salary_base?:string;years?:number|string;text?:string};payment_totals:{planned:number;paid:number;balance:number};installments:Inst[]};
+ details:{amount:string;salary_base?:string;years?:number|string;text?:string;cancelled_at?:string};payment_totals:{planned:number;paid:number;balance:number};installments:Inst[]};
 type Summary={total:number;liquidadas:number;planeado:number;pago:number;saldo:number;vencidas:{n:number;valor:number};este_mes:{n:number;valor:number}};
 type Employee={id:number;name:string;code:string;company:string;branch_name?:string|null;status:string};
 type Plan={signature:string;years:number;total_cents:number;base_cents?:number;installments:{date:string;cents:number}[]};
@@ -22,6 +23,7 @@ export default function RhIndemnities({token}:{token:string}){
  const [page,setPage]=useState(1),[last,setLast]=useState(1),[query,setQuery]=useState(''),[search,setSearch]=useState('');
  const [filter,setFilter]=useState<Filter>('todas'),[open,setOpen]=useState<number|null>(null),[creating,setCreating]=useState(false);
  const [paying,setPaying]=useState<{inst:Inst;row:Indemnity}|null>(null);
+ const [planDetail,setPlanDetail]=useState<number|null>(null);
  const [error,setError]=useState(''),[notice,setNotice]=useState(''),[rev,setRev]=useState(0);
  useEffect(()=>{
   const c=new AbortController();setError('');
@@ -72,24 +74,26 @@ export default function RhIndemnities({token}:{token:string}){
       <span className="rh-ind-who"><strong>{r.name}</strong><small>{r.code} · {r.company} · indemnização de {date(r.reference_date)}{r.details.years!=null?' · '+r.details.years+' ano(s) de casa':''}</small>{r.details.text&&<em>{r.details.text}</em>}</span>
       <span className="rh-ind-progress"><span className="rh-progress"><i className={st==='liquidadas'?'p-ok':st==='vencidas'?'p-bad':'p-info'} style={{width:pct+'%'}}/></span>
        <small>{paidN} de {r.installments.length} prestações pagas · {pct}%</small></span>
-      <span className="rh-ind-amounts"><b>{r.payment_totals.balance>0?c2(r.payment_totals.balance):'Liquidada'}</b><small>{r.payment_totals.balance>0?'por pagar de '+money(r.details.amount):money(r.details.amount)+' pagos'}</small></span>
-      <span className="rh-ind-next">{st==='liquidadas'?<Badge tone="ok">Liquidada</Badge>:next?<><Badge tone={next.reference_date<t?'bad':'warn'}>{next.reference_date<t?'Vencida':'Próxima'}</Badge><small>{date(next.reference_date)} · {money(next.details.amount)}</small></>:null}</span>
+      <span className="rh-ind-amounts"><b>{r.details.cancelled_at?'Anulada':r.payment_totals.balance>0?c2(r.payment_totals.balance):'Liquidada'}</b><small>{r.payment_totals.balance>0?'por pagar de '+money(r.details.amount):money(r.details.amount)+' pagos'}</small></span>
+      <span className="rh-ind-next">{r.details.cancelled_at?<Badge tone="neutral">Anulada</Badge>:st==='liquidadas'?<Badge tone="ok">Liquidada</Badge>:next?<><Badge tone={next.reference_date<t?'bad':'warn'}>{next.reference_date<t?'Vencida':'Próxima'}</Badge><small>{date(next.reference_date)} · {money(next.details.amount)}</small></>:null}</span>
       <ChevronDown size={18} className="rh-ind-chev"/>
      </button>
      {isOpen&&<div className="rh-ind-plan">
+      <button type="button" className="cis-edit-action" onClick={()=>setPlanDetail(r.id)}>Abrir plano completo</button>
       {r.details.salary_base&&<p className="rh-note">Vencimento base usado no cálculo: <b>{money(r.details.salary_base)}</b> · total da indemnização <b>{money(r.details.amount)}</b>.</p>}
       <ol className="rh-ind-steps">{r.installments.map((i,k)=>{const paid=!!i.details.paid_on,late=!paid&&i.reference_date<t;
        return <li key={i.id} className={paid?'paid':late?'late':''}>
         <span className="rh-ind-dot">{paid?<CheckCircle2 size={16}/>:k+1}</span>
         <span className="rh-ind-step"><strong>{i.details.text||'Prestação '+(k+1)}</strong><small>{paid?'Paga em '+date(i.details.paid_on)+(i.details.payment_reference?' · '+i.details.payment_reference:''):(late?'Venceu em ':'Vence em ')+date(i.reference_date)}</small></span>
         <b>{money(i.details.amount)}</b>
-        {paid?<Badge state="paga"/>:<button type="button" className="cis-edit-action" disabled={!!paying||creating} onClick={()=>setPaying({inst:i,row:r})}>Registar pagamento</button>}
+        {r.details.cancelled_at?<Badge tone="neutral">Anulada</Badge>:paid?<Badge state="paga"/>:<button type="button" className="cis-edit-action" disabled={!!paying||creating} onClick={()=>setPaying({inst:i,row:r})}>Registar pagamento</button>}
        </li>;})}</ol>
      </div>}
     </article>;})}</div>)}
   <Pager page={page} last={last} onPage={setPage}/>
   {last>1&&filter!=='todas'&&<p className="rh-note">O filtro aplica-se à página apresentada; o resumo do topo conta todas as indemnizações.</p>}
-  <RhMonthlyMap token={token} kind="indemnizacoes" revision={rev}/>
+  {planDetail!==null&&<RhIndemnityPlan key={planDetail} id={planDetail} token={token} onClose={()=>setPlanDetail(null)} onChanged={()=>done('Plano anulado.')}/>}
+  <RhMonthlyMap token={token} kind="indemnizacoes" revision={rev} onPlan={setPlanDetail}/>
  </section>;
 }
 
