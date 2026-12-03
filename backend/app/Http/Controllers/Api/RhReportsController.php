@@ -76,7 +76,7 @@ final class RhReportsController extends Controller
         Permissions::require($r->user(),'definicoes');
         abort_unless(Schema::hasTable('cis_rh_payroll'),503,'Esta funcionalidade ainda não está activada. Contacte o suporte técnico.');
         $data=$r->validate(['period'=>['required','date_format:Y-m'],'company'=>['nullable','string','max:80'],
-            'kind'=>['required','in:salarial,encargos,efectivo,movimentacao'],'format'=>['nullable','in:docx']]);
+            'kind'=>['required','in:salarial,encargos,efectivo,movimentacao,assiduidade'],'format'=>['nullable','in:docx']]);
         $company=$data['company']??'';
         if (in_array($data['kind'],['efectivo','movimentacao'],true)) {
             return $this->peopleDocument($r,$data,$company);
@@ -84,10 +84,18 @@ final class RhReportsController extends Controller
         $month=CarbonImmutable::parse($data['period'].'-01');
         $from=$month->subMonthNoOverflow()->day(21)->toDateString();
         $to=$month->day(20)->toDateString();
-        $title=$data['kind']==='salarial'?'Relatório Mensal de Processamento Salarial':'Mapa de Encargos Sociais e Fiscais';
-        $labels=$data['kind']==='salarial'
-            ? ['gross'=>'Vencimento','earnings'=>'Acréscimos','absence_deduction'=>'Desconto por faltas','base'=>'Vencimento base','net'=>'Salário líquido']
-            : ['base'=>'Vencimento base','employee_inss'=>'INSS colaborador','employer_inss'=>'INSS entidade','total_inss'=>'Total INSS','irps'=>'IRPS'];
+        $attendance=$data['kind']==='assiduidade';
+        $title=match ($data['kind']) {
+            'salarial'=>'Relatório Mensal de Processamento Salarial',
+            'assiduidade'=>'Relatório de Assiduidade e Horas Extra',
+            default=>'Mapa de Encargos Sociais e Fiscais',
+        };
+        $labels=match ($data['kind']) {
+            'salarial'=>['gross'=>'Vencimento','earnings'=>'Acréscimos','absence_deduction'=>'Desconto por faltas','base'=>'Vencimento base','net'=>'Salário líquido'],
+            'assiduidade'=>['days_worked'=>'Dias de trabalho efectivo','hours_worked'=>'Horas de trabalho efectivo',
+                'unjustified_absences'=>'Faltas injustificadas (dias)','leave_days'=>'Férias remuneradas (dias)','overtime'=>'Horas extra (MT)'],
+            default=>['base'=>'Vencimento base','employee_inss'=>'INSS colaborador','employer_inss'=>'INSS entidade','total_inss'=>'Total INSS','irps'=>'IRPS'],
+        };
         $rows=DB::table('cis_rh_payroll as p')->join('cis_rh_employees as e','e.id','=','p.employee_id')
             ->when(Schema::hasColumn('cis_rh_employees','branch_id'),
                 fn ($q)=>$q->leftJoin('cis_branches as b','b.id','=','e.branch_id')->leftJoin('cis_rh_departments as d','d.id','=','e.department_id')
@@ -96,12 +104,15 @@ final class RhReportsController extends Controller
             ->where('p.period',$month->toDateString())->where('p.status','finalizado')
             ->when($company!=='',fn ($q)=>$q->where('e.company',$company))
             ->orderBy('e.company')->orderBy('e.name')->orderBy('p.id')
-            ->addSelect('p.calculation','e.company','e.name','e.code')->get();
+            ->addSelect('p.calculation','p.input','e.company','e.name','e.code')->get();
         $totals=array_fill_keys(array_keys($labels),0);
         $branches=$departments=$nominal=[];
         $format=static fn (int $cents): string=>number_format($cents/100,2,',',' ');
         foreach ($rows as $row) {
-            $amounts=json_decode($row->calculation,true,512,JSON_THROW_ON_ERROR)['amounts']??[];
+            $snapshot=json_decode($row->calculation,true,512,JSON_THROW_ON_ERROR);
+            $amounts=$attendance
+                ? json_decode($row->input,true,512,JSON_THROW_ON_ERROR)+['leave_days'=>$snapshot['rules']['paid_leave']['days']??0]
+                : ($snapshot['amounts']??[]);
             $values=[];
             foreach ($labels as $key=>$label) {
                 $values[$key]=(int)round((float)($amounts[$key]??0)*100);
@@ -130,7 +141,7 @@ final class RhReportsController extends Controller
             ['title'=>'Mapa nominal','columns'=>['Código','Colaborador','Balcão','Departamento',...$columns],'rows'=>$nominal],
         ];
         $meta=['Período de '.CarbonImmutable::parse($from)->format('d/m/Y').' a '.CarbonImmutable::parse($to)->format('d/m/Y'),
-            'Âmbito: '.($company?:'Todos os balcões'),'Valores em MT · apenas lançamentos finalizados',
+            'Âmbito: '.($company?:'Todos os balcões'),$attendance?'Assiduidade dos lançamentos finalizados. Horas extra apresentadas pelo valor registado em MT.':'Valores em MT · apenas lançamentos finalizados',
             'Emitido por '.$r->user()->name.' · '.now('Africa/Maputo')->format('d/m/Y H:i')];
         if (($data['format']??null)==='docx') {
             return \App\Services\RhReportWord::download($title,$meta,$tables,$data['kind'].'-'.$data['period'].'.docx');
