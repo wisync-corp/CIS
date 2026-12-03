@@ -126,12 +126,12 @@ final class ClientSecurityInfoController extends Controller
             $code = (int)($e->errorInfo[1] ?? 0);
             $fields = implode(', ', array_keys($changes));
             $msg = match (true) {
-                in_array($code, [1142, 1143], true) => 'a conta de edição (cis_editor) não tem permissão para gravar estes campos ('.$fields.'). Na VPS execute: bash deploy/enable-secondary-editor.sh e depois bash deploy/refresh-private-preview.sh',
-                in_array($code, [1044, 1045], true) => 'a conta de edição (cis_editor) não consegue entrar no MySQL. Verifique CLIENT_EDITOR_DB_PASSWORD em deploy/.env e execute bash deploy/enable-secondary-editor.sh',
-                $code === 1054 => 'falta uma coluna complementar na tabela Clientes. Na VPS execute: bash deploy/activate-client-secondary-columns.sh',
-                $code === 1406 => 'um dos campos é maior do que a coluna permite ('.$fields.'). Encurte o texto.',
-                in_array($code, [1292, 1366], true) => 'valor inválido para a coluna (data ou hora). Verifique: '.$fields.'.',
-                default => 'erro MySQL '.$code.' ao gravar ('.$fields.').',
+                in_array($code, [1142, 1143], true) => 'sem permissão para gravar estes campos ('.$fields.'). Contacte o suporte técnico.',
+                in_array($code, [1044, 1045], true) => 'a edição destes campos ainda não está activada. Contacte o suporte técnico.',
+                $code === 1054 => 'falta activar um campo complementar. Contacte o suporte técnico.',
+                $code === 1406 => 'um dos campos é maior do que o permitido ('.$fields.'). Encurte o texto.',
+                in_array($code, [1292, 1366], true) => 'valor inválido (data ou hora). Verifique: '.$fields.'.',
+                default => 'erro '.$code.' ao gravar ('.$fields.').',
             };
             return response()->json(['message' => $msg, 'codigo_mysql' => $code], 503);
         }

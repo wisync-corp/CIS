@@ -193,7 +193,7 @@ export default function ClientProfile({id,token,onBack,backLabel='Voltar aos mut
         {editing&&!canEdit(key)&&<small><LockKeyhole size={12}/> {lockedFields.has(key)?'Não editável':editableOriginal.has(key)&&originalEditReady?'Necessita activação (enable-client-full-edit.sh)':'Campo protegido'}{isExtra?' · necessita activação':''}</small>}
        </label>;
      })}</div>
-     {tab==='Identificação'&&<p className="cis-profile-safety"><ShieldCheck size={16}/> O número do documento existente corresponde ao BI. Outros documentos não reutilizam esse campo sem revisão do cadastro legado.</p>}
+     {tab==='Identificação'&&<p className="cis-profile-safety"><ShieldCheck size={16}/> O número do documento existente corresponde ao BI.</p>}
      {tab==='Referências'&&editing&&secondaryReady&&<label className="cis-secondary-confirm"><input type="checkbox" checked={informed} onChange={e=>setInformed(e.target.checked)}/> Confirmo que o mutuário foi informado sobre a finalidade da recolha do contacto da pessoa de referência.</label>}
      {editing&&<p className="cis-profile-safety"><ShieldCheck size={16}/> Apenas os campos autorizados podem ser gravados. Outros dados permanecem protegidos até validação das permissões.</p>}
     </div>

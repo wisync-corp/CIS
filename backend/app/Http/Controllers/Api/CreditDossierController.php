@@ -16,7 +16,7 @@ final class CreditDossierController extends Controller
 {
     private function needReady(): void
     {
-        abort_unless(CD::ready(), 503, 'O dossier do crédito ainda não está instalado. Na VPS execute: bash deploy/install-credit-dossier.sh');
+        abort_unless(CD::ready(), 503, 'O dossier do crédito ainda não está activado. Contacte o suporte técnico.');
     }
 
     private function proposal(Request $r, int $id): object

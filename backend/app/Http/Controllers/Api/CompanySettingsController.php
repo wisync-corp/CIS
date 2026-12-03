@@ -48,7 +48,7 @@ class CompanySettingsController
             });
         } catch (\Illuminate\Database\QueryException $e) {
             abort(503, ($e->errorInfo[1] ?? null) === 1146
-                ? 'Configurações ainda não instaladas na base (MySQL 1146). Execute: bash deploy/install-company-settings.sh'
+                ? 'As configurações ainda não estão activadas. Contacte o suporte técnico.'
                 : 'Não foi possível guardar as configurações.');
         }
         CS::forget();

@@ -32,7 +32,7 @@ for(const role of ROLES){
   }};
  const screenErrors=async where=>{
   const txt=await pg.locator('[role=alert]:visible, .cis-co-alert.bad:visible, .cis-error:visible').allInnerTexts().catch(()=>[]);
-  for(const t of txt){const s=t.trim();if(s&&!/instalad|não tem permissão|Sem permissão/i.test(s))r.avisos_ecra.push(where+': '+s.slice(0,200));}
+  for(const t of txt){const s=t.trim();if(s&&!/instalad|ainda não está activad|ainda não estão activad|não tem permissão|Sem permissão/i.test(s))r.avisos_ecra.push(where+': '+s.slice(0,200));}
  };
  // Entrada
  await pg.goto(BASE+'/');

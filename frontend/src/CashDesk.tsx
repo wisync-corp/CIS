@@ -255,7 +255,7 @@ export default function CashDesk({token}:{token:string}){
   {error&&<div className="cis-cash-message error" role="alert"><AlertCircle size={18}/><span>{error}</span><button type="button" onClick={()=>setError('')} aria-label="Fechar aviso"><X size={16}/></button></div>}
   {notice&&<div className="cis-cash-message success" role="status"><CheckCircle2 size={18}/><span>{notice}</span><button type="button" onClick={()=>setNotice('')} aria-label="Fechar confirmação"><X size={16}/></button></div>}
   {!postingView&&!enabled&&!loading&&<div className="cis-cash-message caution" role="status"><LockKeyhole size={18}/>
-   <span><strong>{canCreateAccounts?'Preparação de contas activa.':'Modo de consulta.'}</strong> {canCreateAccounts?(canSubmitOpening?'Pode cadastrar contas e preparar saldos. A confirmação do saldo exige comprovativo real. Lançamentos e transferências continuam bloqueados.':'Pode cadastrar contas sem saldo. Abertura, validação, transferências e desembolsos permanecem bloqueados.'):'Cadastros e movimentos financeiros continuam bloqueados até autorização no servidor.'}</span>
+   <span><strong>{canCreateAccounts?'Preparação de contas activa.':'Modo de consulta.'}</strong> {canCreateAccounts?(canSubmitOpening?'Pode cadastrar contas e preparar saldos. A confirmação do saldo exige comprovativo real. Lançamentos e transferências continuam bloqueados.':'Pode cadastrar contas sem saldo. Abertura, validação, transferências e desembolsos permanecem bloqueados.'):'Cadastros e movimentos financeiros ainda não estão autorizados.'}</span>
   </div>}
   {postingView?<div className="cis-cash-posting-page">
     <header className="cis-cash-posting-header">
@@ -326,8 +326,8 @@ export default function CashDesk({token}:{token:string}){
      <div><span>{record.type==='entrada'?'Entrada prevista':'Saída prevista'}</span><strong>{moneyInput(record.amount)?formatMoney(record.amount):'—'}</strong></div>
      <div className="cis-cash-form-summary-total"><span>Saldo após lançamento (indicativo)</span><strong>{moneyInput(record.amount)?formatMoney(Number(active.find(a=>String(a.id)===record.account_id)?.saldo_disponivel??0)+(record.type==='entrada'?1:-1)*Number(record.amount)):'—'}</strong></div>
     </div>}
-    <div className="cis-cash-form-note"><Info size={16}/> A prévia consulta o saldo no servidor, mas não o reserva. O saldo será novamente verificado sob bloqueio de conta antes de qualquer lançamento.</div>
-    <div className="cis-cash-form-actions"><button type="button" onClick={resetAction}>Cancelar</button><button type="submit" disabled={busy||!active.length||!record.account_id||!moneyInput(record.amount)||record.category.trim().length<2||record.description.trim().length<5||record.evidence_reference.trim().length<6}>{busy?'A calcular…':'Simular '+(record.type==='entrada'?'entrada':'saída')} <ArrowRight size={16}/></button></div>
+    <div className="cis-cash-form-note"><Info size={16}/> O resumo mostra o saldo actual, mas não o reserva. O saldo volta a ser verificado no momento de confirmar.</div>
+    <div className="cis-cash-form-actions"><button type="button" onClick={resetAction}>Cancelar</button><button type="submit" disabled={busy||!active.length||!record.account_id||!moneyInput(record.amount)||record.category.trim().length<2||record.description.trim().length<5||record.evidence_reference.trim().length<6}>{busy?'A calcular…':'Ver resumo'} <ArrowRight size={16}/></button></div>
     {enabled&&estimate&&<div className="cis-cash-form-actions"><button type="button" disabled={busy} onClick={()=>void submit(null,'record')}><ShieldCheck size={17}/> {busy?'A confirmar…':'Confirmar e lançar no Extracto'}</button></div>}
    </form>}
    {action==='transfer'&&<form className="cis-cash-form" onSubmit={e=>void simulate(e,'transfer')}>
@@ -346,12 +346,12 @@ export default function CashDesk({token}:{token:string}){
      <div className="cis-cash-form-summary-total"><span>Saldo previsto na origem</span><strong>{moneyInput(transfer.amount)?formatMoney(Number(active.find(a=>String(a.id)===transfer.source_account_id)?.saldo_disponivel??0)-Number(transfer.amount)):'—'}</strong></div>
     </div>}
     <div className="cis-cash-form-note"><Info size={16}/> A transferência regista uma saída e uma entrada vinculadas. É obrigatória a confirmação de ambas as operações.</div>
-    <div className="cis-cash-form-actions"><button type="button" onClick={resetAction}>Cancelar</button><button type="submit" disabled={busy||active.length<2||!moneyInput(transfer.amount)||!transfer.source_account_id||!transfer.destination_account_id||transfer.source_account_id===transfer.destination_account_id||transfer.evidence_reference.trim().length<6||transfer.description.trim().length<5}>{busy?'A calcular…':'Simular transferência'} <ArrowRight size={16}/></button></div>
+    <div className="cis-cash-form-actions"><button type="button" onClick={resetAction}>Cancelar</button><button type="submit" disabled={busy||active.length<2||!moneyInput(transfer.amount)||!transfer.source_account_id||!transfer.destination_account_id||transfer.source_account_id===transfer.destination_account_id||transfer.evidence_reference.trim().length<6||transfer.description.trim().length<5}>{busy?'A calcular…':'Ver resumo'} <ArrowRight size={16}/></button></div>
     {enabled&&estimate&&<div className="cis-cash-form-actions"><button type="button" disabled={busy} onClick={()=>void submit(null,'transfer')}><ShieldCheck size={17}/> {busy?'A confirmar…':'Confirmar transferência nas duas contas'}</button></div>}
    </form>}
 
    {estimate&&<div className="cis-cash-estimate" role="status">
-     <div><CheckCircle2 size={19}/><strong>Prévia calculada pelo servidor · Sem movimento registado</strong></div>
+     <div><CheckCircle2 size={19}/><strong>Resumo · ainda não registado</strong></div>
      <dl>
       <div><dt>Montante</dt><dd>{formatMoney(estimate.amount)}</dd></div>
       {estimate.saldo_actual!==undefined&&<div><dt>{moveDate!==todayDate()?'Saldo em '+moveDate.split('-').reverse().join('/'):'Saldo actual'}</dt><dd>{formatMoney(estimate.saldo_actual)}</dd></div>}
@@ -441,8 +441,8 @@ export default function CashDesk({token}:{token:string}){
   </div>:section==='movimentos'?<div className="cis-cash-panel">
    <div className="cis-cash-panel-head"><div><h3>Livro de movimentos</h3><p>Entradas, saídas e transferências confirmadas; não inclui movimentos do Extracto antigo.</p></div>
    <div className="cis-cash-toolbar">
-    <button type="button" onClick={()=>beginAction('record')}><Plus size={16}/> Simular entrada/saída</button>
-    <button type="button" onClick={()=>beginAction('transfer')}><ArrowLeftRight size={16}/> Simular transferência</button>
+    <button type="button" onClick={()=>beginAction('record')}><Plus size={16}/> Nova entrada/saída</button>
+    <button type="button" onClick={()=>beginAction('transfer')}><ArrowLeftRight size={16}/> Nova transferência</button>
    </div></div>
    <div className="cis-cash-filters" role="search" aria-label="Filtros do livro de Caixa">
     <label className="cis-cash-search"><Search size={17}/><span className="cis-sr-only">Pesquisar movimentos</span><input placeholder="Pesquisar referência, categoria ou descrição…" value={movementQuery} onChange={e=>setMovementQuery(e.target.value)}/></label>
@@ -451,7 +451,7 @@ export default function CashDesk({token}:{token:string}){
     <span className="cis-cash-result-count">{filteredMovements.length} de {movements.length} movimentos</span>
    </div>
    {loading?<div className="cis-cash-loading" role="status"><RefreshCw size={18}/> A consultar movimentos…</div>:movements.length===0?
-    <div className="cis-cash-empty"><div className="cis-cash-empty-icon"><Clock3 size={25}/></div><strong>O livro de Caixa ainda está vazio</strong><p>Os movimentos serão apresentados aqui após a activação das contas. O Extracto legado permanece separado.</p></div>:
+    <div className="cis-cash-empty"><div className="cis-cash-empty-icon"><Clock3 size={25}/></div><strong>O livro de Caixa ainda está vazio</strong><p>Os movimentos serão apresentados aqui após a activação das contas.</p></div>:
     filteredMovements.length===0?<div className="cis-cash-empty"><Search size={23}/><strong>Sem movimentos para estes filtros</strong><p>Altere a pesquisa, conta ou tipo de operação para visualizar outros resultados.</p><button type="button" onClick={()=>{setMovementQuery('');setMovementAccount('');setMovementType('todas');}}>Limpar filtros</button></div>:
     <div className="cis-table-scroll"><table className="cis-cash-table"><thead><tr><th>Data</th><th>Operação</th><th>Conta</th><th>Categoria / Descrição</th><th>Valor</th><th>Estado</th><th>Detalhes</th></tr></thead><tbody>
     {filteredMovements.map(m=>{
@@ -513,7 +513,7 @@ export default function CashDesk({token}:{token:string}){
    <div className="cis-cash-report-details"><strong>{report.movements_count} movimento(s) no período</strong><span>{report.from} a {report.to} · {report.accounts_count} conta(s)</span></div>
    {Object.keys(report.categories).length>0&&<div className="cis-cash-report-categories"><h4>Resultado por categoria</h4>{Object.entries(report.categories).map(([cat,value])=><div key={cat}><span>{cat}</span><strong>{formatMoney(value)}</strong></div>)}</div>}
    <div className="cis-cash-form-note"><Info size={17}/>{report.notice}</div></>}
-   {!report&&!reportBusy&&!reportError&&<div className="cis-cash-empty"><BookOpen size={24}/><strong>Seleccione o período e consulte o fluxo de caixa</strong><p>Os valores são calculados no servidor com base no Extracto.</p></div>}
+   {!report&&!reportBusy&&!reportError&&<div className="cis-cash-empty"><BookOpen size={24}/><strong>Seleccione o período e consulte o fluxo de caixa</strong><p>Os valores são calculados a partir dos movimentos registados.</p></div>}
   </div>:<div className="cis-cash-panel cis-cash-report">
    <div className="cis-cash-panel-head"><div><h3>Conferência diária</h3><p>Confira o saldo contabilístico de cada conta sem misturar com o histórico não associado.</p></div></div>
    <form className="cis-cash-report-filters" onSubmit={e=>{e.preventDefault();void loadDaily();}}>
@@ -542,6 +542,6 @@ export default function CashDesk({token}:{token:string}){
   </div>}
 
    </>}
-  {!postingView&&<p className="cis-cash-footnote"><ShieldCheck size={15}/> A Caixa padrão regista movimentos operacionais. Os contratos e o Extracto legado não foram modificados nem atribuídos automaticamente a contas. A reconciliação bancária automática é exclusiva da Tesouraria.</p>}
+  {!postingView&&<p className="cis-cash-footnote"><ShieldCheck size={15}/> A Caixa padrão regista movimentos operacionais.</p>}
  </section>;
 }

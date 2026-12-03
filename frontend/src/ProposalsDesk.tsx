@@ -69,7 +69,7 @@ export default function ProposalsDesk({token,onOpenContract,onSendNotices}:{toke
    {avisos>0&&<button type="button" className="cis-prop-kpi alert" onClick={()=>onSendNotices?onSendNotices():setTab('aprovada')} title={onSendNotices?'Abrir a fila de avisos no Centro de Mensagens':undefined}>
     <BellRing size={18}/><b>{avisos}</b><span>{onSendNotices?'Mutuários por avisar · enviar':'Mutuários por avisar'}</span></button>}</div>}
   {lim&&<p className="cis-prop-limits"><AlertCircle size={14}/> Limites da sua agência: {lim}.</p>}
-  {list&&!list.instalado&&<div className="cis-contract-notice"><AlertCircle size={17}/><span>As propostas ainda não estão instaladas. Na VPS execute: <code>bash deploy/install-credit-proposals.sh</code></span></div>}
+  {list&&!list.instalado&&<div className="cis-contract-notice"><AlertCircle size={17}/><span>As propostas ainda não estão activadas. Contacte o suporte técnico.</span></div>}
   {error&&<div className="cis-table-error" role="alert"><AlertCircle size={16}/>{error}</div>}
   <div className="cis-prop-tabs" role="tablist">{tabs.map(([k,l])=><button key={k} role="tab" aria-selected={tab===k} className={tab===k?'selected':''} onClick={()=>setTab(k)}>
    {l}{k==='todas'?null:<b>{k==='para_decidir'?(c.para_decidir??0):(c[k]??0)}</b>}</button>)}</div>

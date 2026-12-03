@@ -20,7 +20,7 @@ final class SubscriptionController extends Controller
 {
     private function ready(): void
     {
-        abort_unless(Subscription::ready(), 503, 'Subscrição ainda não instalada. Na VPS execute: bash deploy/install-subscription.sh');
+        abort_unless(Subscription::ready(), 503, 'Subscrição ainda não activada. Contacte o suporte técnico.');
     }
 
     /** Modo de cobrança de cada operadora: api (integração directa), simulacao (testes) ou manual. */

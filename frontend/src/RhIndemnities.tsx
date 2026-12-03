@@ -169,7 +169,7 @@ function NewIndemnity({token,onClose,onSaved}:{token:string;onClose:()=>void;onS
      <span className="rh-ind-step"><strong>{monthName(i.date.slice(0,7))}</strong><small>Vence em {date(i.date)}</small></span><b>{c2(i.cents)}</b></li>)}</ol>}
     {error&&<div className="rh-sim-alert bad"><AlertTriangle size={16}/><span>{error}</span></div>}
     <button type="submit" className="rh-primary rh-ind-save" disabled={!plan||busy||calc}>{busy?'A guardar…':'Guardar indemnização e plano'}</button>
-    <p className="rh-note">O cálculo é feito no servidor com os anos completos de casa; o plano só é guardado com a prévia actual.</p>
+    <p className="rh-note">O cálculo usa os anos completos de casa; o plano só é guardado com a prévia actual.</p>
    </aside>
   </div>
  </form>;

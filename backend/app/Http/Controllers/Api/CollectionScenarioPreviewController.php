@@ -196,7 +196,7 @@ final class CollectionScenarioPreviewController extends Controller
                 'capital_historico'=>self::fmt($capital),
                 'juros_historicos'=>self::fmt($interest),
                 'diferenca_aritmetica'=>self::fmt($due-$paid),
-                'aviso'=>'Ordem juros primeiro, capital depois, conforme VBA. NÃO corresponde à prestação remanescente homologada, que exige regras de recalendarização homologadas.',
+                'aviso'=>'Paga primeiro os juros e depois o capital. É apenas uma simulação: não cria a prestação remanescente.',
             ])->header('Cache-Control','no-store, private');
         }
         if ($operation==='renovar_juros') {
@@ -207,7 +207,7 @@ final class CollectionScenarioPreviewController extends Controller
                 'juros_actual'=>self::fmt($interest),
                 'juros_novo'=>self::fmt($interest*2),
                 'prestacao_nova'=>self::fmt($capital+($interest*2)),
-                'aviso'=>'A rotina VBA duplica os juros na renovação. Sem pagamento e sem movimento no Extracto. Prazo, aceitação e novo vencimento requerem validação.',
+                'aviso'=>'Simulação da renovação: sem pagamento e sem movimento no Extracto. Prazo, aceitação e novo vencimento requerem validação.',
             ])->header('Cache-Control','no-store, private');
         }
         if ($operation==='capitalizar') {
@@ -270,7 +270,7 @@ final class CollectionScenarioPreviewController extends Controller
                 'dias_atraso'=>$daysLate,
                 'estado_proposto'=>$daysLate>0?'Pagamento Atrasado':'Pendente',
                 'tipo_juro'=>$r->{'Tipo de Juro'}??null,
-                'aviso'=>'A revisão de data no VBA também recalcula juros variáveis; nenhuma data, estado ou valor foi alterado. Exige homologação de política retroactiva.',
+                'aviso'=>'A revisão de data também recalcula juros variáveis; nenhuma data, estado ou valor foi alterado. Alterações retroactivas exigem validação.',
             ])->header('Cache-Control','no-store, private');
         }
         if ($operation==='remanescente') {

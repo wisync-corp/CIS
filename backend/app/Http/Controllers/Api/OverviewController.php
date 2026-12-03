@@ -186,7 +186,7 @@ final class OverviewController extends Controller
             'caixa'=>$cash,
             'lista_negra'=>['mutuarios'=>(int)($bl->mutuarios??0),'contratos'=>(int)($bl->contratos??0),'prestacoes'=>(int)($bl->prestacoes??0),
                 'capital'=>$this->money($bl->capital??0),'valor'=>$this->money($bl->valor??0),'dias_criterio'=>\App\Support\ClientRegistry::overdueLimit()],
-            'nota'=>'Valores do registo de prestações (Contractos) e do Extracto. Pagamentos parciais do VBA contam os juros da linha paga.',
+            'nota'=>'Valores das prestações e dos movimentos registados. Nos pagamentos parciais antigos, os juros contam na linha paga.',
         ])->header('Cache-Control','no-store, private');
     }
 

@@ -1,7 +1,7 @@
 import {useCallback,useEffect,useMemo,useState} from 'react';
 import {useCan} from './perms';
 import {useBranches} from './branches';
-import {PhoneCall,ArrowLeft,FileText,CalendarDays,Wallet,Layers,ShieldCheck,LockKeyhole,AlertCircle,RefreshCw,ChevronDown,ChevronUp,ArrowDownUp,ReceiptText,Eye,ArrowUpRight,CheckCircle2,Info,ChevronRight} from 'lucide-react';
+import {PhoneCall,ArrowLeft,FileText,CalendarDays,Wallet,Layers,ShieldCheck,AlertCircle,RefreshCw,ChevronDown,ChevronUp,ArrowDownUp,ReceiptText,Eye,ArrowUpRight,CheckCircle2,Info,ChevronRight} from 'lucide-react';
 import CollectionsDesk from './CollectionsDesk';
 import CreditChanges from './CreditChanges';
 import ContractContacts from './ContractContacts';
@@ -69,7 +69,7 @@ function format(item:Item,name:string,kind?:'date'|'money'|'percent'){
   const v=String(raw);
   if(/^\d{4}-\d{2}-\d{2}/.test(v)){
    const date=v.slice(0,10);
-   if(date==='0000-00-00')return 'Data não informada (legado)';
+   if(date==='0000-00-00')return 'Data não informada';
    return date.slice(8,10)+'/'+date.slice(5,7)+'/'+date.slice(0,4);
   }
   return v; // preservar representações legadas sem inventar uma data
@@ -137,7 +137,7 @@ export default function ContractProfile({numero,token,onBack,justCreated=false}:
   {error&&<div className="cis-credit-error-state" role="alert"><AlertCircle size={22}/><div><strong>Não foi possível carregar a ficha</strong><p>{error}</p></div><button type="button" onClick={()=>void load()}><RefreshCw size={16}/> Tentar novamente</button></div>}
   {loading&&<div className="cis-credit-loading-state" role="status"><RefreshCw size={19} className="cis-credit-loading-icon"/> A consultar contrato e prestações…</div>}
   {justCreated&&<div className="cis-contract-created-banner" role="status" aria-live="polite">
-    <div><ShieldCheck size={24}/><span><strong>Crédito criado e desembolso registado</strong><small>A operação foi confirmada pelo servidor. Está agora na ficha do contrato {numero}. Não volte a submeter a abertura.</small></span></div>
+    <div><ShieldCheck size={24}/><span><strong>Crédito criado e desembolso registado</strong><small>A operação foi confirmada. Está agora na ficha do contrato {numero}. Não volte a submeter a abertura.</small></span></div>
     <button type="button" onClick={onBack}>Ir à carteira</button>
    </div>}
   {data&&contract&&<>
@@ -167,7 +167,7 @@ export default function ContractProfile({numero,token,onBack,justCreated=false}:
     <p>Estes campos apresentam valores diferentes: {data.contract_fields_divergent.join(', ')}. Verifique o contrato original antes de tomar decisões.</p>
    </details>}
    {!!data.columns_missing_in_database?.length&&<details className="cis-credit-disclosure">
-    <summary><Info size={16}/> Campos do sistema antigo não disponíveis <ChevronDown size={15}/></summary>
+    <summary><Info size={16}/> Campos sem informação <ChevronDown size={15}/></summary>
     <p>{data.columns_missing_in_database.join(', ')}</p>
    </details>}
    <div className="cis-profile-layout">
@@ -186,8 +186,6 @@ export default function ContractProfile({numero,token,onBack,justCreated=false}:
      <header className="cis-profile-section-title"><div><h3>{tab}</h3><p>{tab==='Plano de pagamentos'?'Calendário e valores das prestações.':tab==='Pagamentos'?'Cobranças, simulações e histórico deste contrato, num único local.':tab==='Contactos'?'Contactos de cobrança com o mutuário, promessas de pagamento e próximos contactos.':tab==='Documento do contrato'?'Contrato gerado a partir do modelo das Definições, com os dados deste contrato.':'Informações essenciais do contrato.'}</p></div></header>
      {tab==='Contactos'?<ContractContacts token={token} numero={numero} suggested={financialSnapshot.nextDue?String(financialSnapshot.nextDue.valor_hoje??financialSnapshot.nextDue['Valor a Pagar']??''):undefined}/>:tab==='Pagamentos'?<>{can('contratos.alterar')&&<CreditChanges key={numero} token={token} numero={numero} installments={data.installments} onChanged={()=>void load()}/>}<CollectionsDesk token={token} embeddedContract={numero} embeddedProfile={data} initialOrder={paymentOrder} onChanged={()=>{setPaymentOrder(undefined);void load();}}/></>:tab==='Documento do contrato'?<section className="cis-contract-operation">
       <ContractDocument token={token} numero={String(contract?.['Nr do Contracto']??numero)}/>
-      <h4 style={{marginTop:24}}>Documento original (sistema antigo)</h4>
-      <div className="cis-contract-notice"><LockKeyhole size={18}/><span>A rotina <strong>cmb_vizualizar_Click</strong> abre um ficheiro PDF guardado no computador Windows do Excel original. O ficheiro não é gerado pelo Contractos.frm e não está disponível automaticamente no servidor CIS.</span></div>
       <h4>Documento associado ao contrato</h4>
       <div className="cis-profile-fields">
        <div className="cis-profile-field"><span>Número do contrato</span><div className="cis-profile-field-value">{numero}</div></div>
@@ -205,7 +203,7 @@ export default function ContractProfile({numero,token,onBack,justCreated=false}:
         <td><button type="button" className="cis-contract-draft-button" onClick={()=>{const eligible=['Pendente','Pagamento Atrasado'].includes(String(item.Estado??''))&&!/finalizado|liquidado|cancelado|anulado/i.test(String(contract?.['Estado do Contrato']??''));setPaymentOrder(eligible?String(item.Ordem??''):undefined);setTab('Pagamentos');}}><ReceiptText size={15}/> {['Pendente','Pagamento Atrasado'].includes(String(item.Estado??''))&&!/finalizado|liquidado|cancelado|anulado/i.test(String(contract?.['Estado do Contrato']??''))?'Efectuar pagamento':'Ver histórico'}</button></td>
        </tr>)}</tbody></table></div>
      </>:<div className="cis-credit-section">
-      {tab==='Contrato'&&<div className="cis-credit-section-lead"><CheckCircle2 size={19}/><div><strong>Informação do contrato</strong><p>Os elementos essenciais, sem campos técnicos do antigo Excel.</p></div></div>}
+      {tab==='Contrato'&&<div className="cis-credit-section-lead"><CheckCircle2 size={19}/><div><strong>Informação do contrato</strong><p>Os elementos essenciais do contrato.</p></div></div>}
       <div className="cis-profile-fields">{groups.find(g=>g.tab===tab)?.fields.map(field=><div className="cis-profile-field" key={field.name}>
       <span>{field.label}</span><div className="cis-profile-field-value">{format(contract,field.name,field.kind)}</div>
      </div>)}</div>

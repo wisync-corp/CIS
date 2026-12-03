@@ -295,7 +295,7 @@ function Permissions(){
   ['Restantes perfis','Não','Não','Não'],
  ];
  return <>
-  <section className="rh-sec"><div className="rh-sec-head"><strong>Utilizadores e permissões</strong><small>Aprovar = decidir contratos, adendas e férias. As permissões vêm das funções dos utilizadores do CIS (Definições › Utilizadores). O servidor confirma-as em cada pedido.</small></div>
+  <section className="rh-sec"><div className="rh-sec-head"><strong>Utilizadores e permissões</strong><small>Aprovar = decidir contratos, adendas e férias. As permissões vêm das funções dos utilizadores do CIS (Definições › Utilizadores).</small></div>
    <div className="cis-table-scroll"><table className="rh-table rh-cards"><thead><tr><th>Perfil</th><th>Consultar RH</th><th>Alterar definições</th><th>Aprovar</th></tr></thead>
     <tbody>{rows.map(r=><tr key={r[0]}><td><strong>{r[0]}</strong></td><td data-label="Consultar RH">{r[1]}</td><td data-label="Alterar definições">{r[2]}</td><td data-label="Aprovar">{r[3]}</td></tr>)}</tbody></table></div></section>
   <section className="rh-sec"><div className="rh-sec-head"><strong>Aprovações</strong><small>Como uma alteração entra em vigor.</small></div>

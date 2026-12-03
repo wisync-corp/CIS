@@ -17,7 +17,7 @@ final class PortfolioController extends Controller
 {
     private function ready(): void
     {
-        abort_unless(Portfolio::ready(), 503, 'Carteiras ainda não instaladas. Na VPS execute: bash deploy/install-user-management.sh');
+        abort_unless(Portfolio::ready(), 503, 'Carteiras ainda não activadas. Contacte o suporte técnico.');
     }
 
     /** Utilizadores activos de uma função (para escolher o responsável). */

@@ -10,7 +10,7 @@ window.fetch=async(...args:Parameters<typeof fetch>)=>{
  try{return await nativeFetch(...args);}
  catch(e){
   if(e instanceof DOMException&&e.name==='AbortError')throw e;
-  if(e instanceof TypeError)throw new TypeError('Sem ligação ao servidor do CIS. Verifique a internet/VPN e tente de novo.');
+  if(e instanceof TypeError)throw new TypeError('Sem ligação ao CIS. Verifique a internet e tente de novo.');
   throw e;
  }
 };

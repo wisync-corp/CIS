@@ -24,7 +24,7 @@ final class CashAccountLedger
     {
         foreach (['CIS_PRIVATE_PREVIEW','CIS_CASH_WRITES_APPROVED',self::FLAG] as $flag) {
             abort_unless(self::flag($flag),503,
-                'Ligação de contratos à Caixa ainda não activada neste servidor.');
+                'A ligação dos contratos à Caixa ainda não está activada. Contacte o suporte técnico.');
         }
         abort_unless(Schema::hasTable('cis_cash_accounts')
             && Schema::hasColumn('Extracto','account_id')
@@ -46,7 +46,7 @@ final class CashAccountLedger
     public static function legacyCents(mixed $value): int
     {
         $f=(float)$value;
-        abort_unless(is_finite($f),409,'Valor legado inválido.');
+        abort_unless(is_finite($f),409,'Valor registado inválido.');
         return (int)round($f*100);
     }
 

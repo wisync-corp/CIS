@@ -17,7 +17,7 @@ final class EmolaGateway implements PaymentGateway
 
     public function charge(string $reference, string $msisdn, float $amount, string $description): GatewayResult
     {
-        if (!class_exists(\SoapClient::class)) return GatewayResult::pending('Extensão SOAP do PHP em falta no servidor: pagamento fica para confirmação manual.', 'soap');
+        if (!class_exists(\SoapClient::class)) return GatewayResult::pending('Pagamento automático indisponível: fica para confirmação manual.', 'soap');
         $c = config('cis_subscription.emola');
         $params = ['partnerCode' => $c['partner_code'], 'msisdn' => $msisdn, 'smsContent' => mb_substr($description, 0, 150),
             'transAmount' => number_format($amount, 2, '.', ''), 'transId' => $reference, 'language' => 'pt', 'refNo' => $reference, 'key' => $c['key']];
@@ -41,7 +41,7 @@ final class EmolaGateway implements PaymentGateway
     public static function message(string $gw, string $wallet): string
     {
         if ($gw !== '' && $gw !== '0') return match ($gw) {
-            '6001', '6005' => 'e-Mola recusou o acesso do servidor (credenciais ou IP não autorizado).',
+            '6001', '6005' => 'A e-Mola recusou o acesso (credenciais não autorizadas). Contacte o suporte técnico.',
             '9002' => 'e-Mola: demasiados pedidos, tente daqui a pouco.',
             default => 'e-Mola indisponível (código '.$gw.').',
         };

@@ -83,7 +83,7 @@ export default function NewClient({token,onBack,onCreated,onOpen}:{token:string;
      <button type="submit" disabled={saving||!meta||!meta.pronto}><Save size={16}/>{saving?'A registar…':'Registar mutuário'}</button>
     </div>
    </div>
-   {meta&&!meta.pronto&&<div className="cis-table-error" role="alert"><AlertCircle size={19}/>O registo de novas fichas ainda não está activado. Na VPS execute: bash deploy/enable-client-create.sh</div>}
+   {meta&&!meta.pronto&&<div className="cis-table-error" role="alert"><AlertCircle size={19}/>O registo de novas fichas ainda não está activado. Contacte o suporte técnico.</div>}
    {error&&<div className="cis-table-error" role="alert"><AlertCircle size={19}/><span>{error}
     {existing!=null&&<> <button type="button" className="cis-edit-action" onClick={()=>onOpen(existing)}>Abrir ficha existente <ArrowUpRight size={14}/></button></>}</span></div>}
    {sameName&&<div className="cis-newclient-dup">

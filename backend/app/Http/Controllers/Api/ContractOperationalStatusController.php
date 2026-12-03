@@ -65,7 +65,7 @@ final class ContractOperationalStatusController extends Controller
             'verificacoes'=>$checks,
             'nota'=>$cashAccountDisbursementIntegrated
                 ?'Desembolsos e cobranças ligados a contas da Caixa, com histórico imutável das prestações.'
-                :'Desembolso e cobrança reais exigem a activação da ligação à Caixa (deploy/activate-contract-cash-flows.sh).',
+                :'Desembolso e cobrança ainda não estão ligados à Caixa. Contacte o suporte técnico.',
         ])->header('Cache-Control','no-store, private');
     }
 }

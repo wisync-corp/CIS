@@ -54,7 +54,7 @@ export default function ContractContacts({token,numero,suggested}:{token:string;
  const load=useCallback(async()=>{const r=await fetch(API+'/cis/contractos/'+encodeURIComponent(numero)+'/contactos',{headers:{Authorization:'Bearer '+token,Accept:'application/json'}});
   const j=await r.json().catch(()=>({}));if(r.ok){setInstalled(j.instalado!==false);setItems(j.data??[]);setCanAdd(!!j.pode_registar);}},[numero,token]);
  useEffect(()=>{void load();},[load]);
- if(!installed)return <div className="cis-contract-notice"><AlertCircle size={17}/><span>Contactos e promessas ainda não instalados. Na VPS execute: <code>bash deploy/install-collection-contacts.sh</code></span></div>;
+ if(!installed)return <div className="cis-contract-notice"><AlertCircle size={17}/><span>Contactos e promessas ainda não estão activados. Contacte o suporte técnico.</span></div>;
  return <section className="cis-contract-operation">
   {canAdd&&<><h4><PhoneCall size={16}/> Registar contacto</h4><ContactForm token={token} numero={numero} suggested={suggested} onSaved={c=>{setNotice(c.promessa?'Contacto e promessa registados.':'Contacto registado.');void load();}}/></>}
   {notice&&<div className="cis-msg-notice" role="status"><CheckCircle2 size={16}/>{notice}</div>}

@@ -26,7 +26,7 @@ function useParam(token:string){
  }
  return {data,error,loading,send};
 }
-const Notice=({data}:{data:Data})=>!data.editavel?<div className="cis-co-alert warn"><AlertTriangle size={17}/><span>Só consulta: falta activar a edição. Na VPS: <code>bash deploy/install-company-settings.sh</code>.</span></div>:null;
+const Notice=({data}:{data:Data})=>!data.editavel?<div className="cis-co-alert warn"><AlertTriangle size={17}/><span>Só consulta: a edição ainda não está activada. Contacte o suporte técnico.</span></div>:null;
 
 export function PriceTable({token}:{token:string}){
  const {data,error,loading,send}=useParam(token);

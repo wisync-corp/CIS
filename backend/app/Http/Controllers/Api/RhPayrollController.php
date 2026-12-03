@@ -17,7 +17,7 @@ final class RhPayrollController extends Controller
     private function gate(Request $r): void
     {
         Permissions::require($r->user(),'definicoes');
-        abort_unless(Schema::hasTable('cis_rh_payroll_events') && Schema::hasTable('cis_rh_payroll_periods'),503,'Instale as tabelas de folha salarial na VPS.');
+        abort_unless(Schema::hasTable('cis_rh_payroll_events') && Schema::hasTable('cis_rh_payroll_periods'),503,'Esta funcionalidade ainda não está activada. Contacte o suporte técnico.');
     }
 
     public function index(Request $r)
@@ -365,7 +365,7 @@ final class RhPayrollController extends Controller
     private function businessDays(string $from,string $to,string $company,array &$cache): array
     {
         if ($from>$to) return [0,[]];
-        abort_unless(Schema::hasTable('cis_rh_holiday_calendars'),503,'Instale os calendários de RH na VPS.');
+        abort_unless(Schema::hasTable('cis_rh_holiday_calendars'),503,'Esta funcionalidade ainda não está activada. Contacte o suporte técnico.');
         $start=CarbonImmutable::createFromFormat('!Y-m-d',$from);
         $end=CarbonImmutable::createFromFormat('!Y-m-d',$to);
         $holidays=[];

@@ -16,7 +16,7 @@ final class CisMailController extends Controller
 
     private function ready(): void
     {
-        abort_unless(Schema::hasTable('cis_mail_accounts'),503,'Execute a instalação do módulo de e-mail na VPS.');
+        abort_unless(Schema::hasTable('cis_mail_accounts'),503,'O e-mail ainda não está activado. Contacte o suporte técnico.');
     }
 
     private function admin(Request $r): void

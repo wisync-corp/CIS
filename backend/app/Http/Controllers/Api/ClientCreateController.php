@@ -259,7 +259,7 @@ final class ClientCreateController extends Controller
             report($e);
             $code = (int) ($e->errorInfo[1] ?? 0);
             $msg = in_array($code, [1142, 1143], true)
-                ? 'sem permissão para criar fichas. Na VPS execute: bash deploy/enable-client-create.sh'
+                ? 'sem permissão para criar fichas. Contacte o suporte técnico.'
                 : ($code === 1062 ? 'número de mutuário repetido; tente de novo.' : LegacyClienteEditController::mysqlMessage($e));
             return response()->json(['message' => 'Não registado: '.$msg], 503);
         }

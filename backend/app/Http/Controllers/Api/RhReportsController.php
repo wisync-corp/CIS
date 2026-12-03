@@ -15,7 +15,7 @@ final class RhReportsController extends Controller
     public function index(Request $r)
     {
         Permissions::require($r->user(),'definicoes');
-        abort_unless(Schema::hasTable('cis_rh_payroll')&&Schema::hasTable('cis_rh_payroll_periods'),503,'Instale as tabelas de RH na VPS.');
+        abort_unless(Schema::hasTable('cis_rh_payroll')&&Schema::hasTable('cis_rh_payroll_periods'),503,'Esta funcionalidade ainda não está activada. Contacte o suporte técnico.');
         $d=$r->validate(['period'=>['required','date_format:Y-m'],'company'=>['nullable','string','max:80']]);
         $month=CarbonImmutable::createFromFormat('!Y-m-d',$d['period'].'-01');
         $start=$month->toDateString();
@@ -74,7 +74,7 @@ final class RhReportsController extends Controller
     public function document(Request $r)
     {
         Permissions::require($r->user(),'definicoes');
-        abort_unless(Schema::hasTable('cis_rh_payroll'),503,'Instale as tabelas de RH na VPS.');
+        abort_unless(Schema::hasTable('cis_rh_payroll'),503,'Esta funcionalidade ainda não está activada. Contacte o suporte técnico.');
         $data=$r->validate(['period'=>['required','date_format:Y-m'],'company'=>['nullable','string','max:80'],
             'kind'=>['required','in:salarial,encargos,efectivo,movimentacao'],'format'=>['nullable','in:docx']]);
         $company=$data['company']??'';

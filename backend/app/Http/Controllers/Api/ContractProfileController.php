@@ -34,7 +34,7 @@ final class ContractProfileController extends Controller
         $schema = Schema::connection('mysql_legacy')->getColumnListing('Contractos');
         $available = array_fill_keys($schema, true);
         foreach (['Nr do Contracto', 'Nº da Parcela', 'Ordem'] as $required) {
-            abort_unless(isset($available[$required]), 503, 'Esquema legado de contratos incompatível.');
+            abort_unless(isset($available[$required]), 503, 'Os dados dos contratos estão incompletos. Contacte o suporte técnico.');
         }
         $columns = array_values(array_filter(array_unique(array_merge(
             self::CONTRACT_FIELDS, self::PAYMENT_FIELDS
@@ -144,7 +144,7 @@ final class ContractProfileController extends Controller
             'installment_rows' => $total,
             'contract_fields_divergent' => $divergent,
             'columns_missing_in_database' => array_values(array_diff(array_unique(array_merge(self::CONTRACT_FIELDS,self::PAYMENT_FIELDS)), array_keys($available))),
-            'notice' => 'Valores originais do MySQL; não foram recalculados ou reconciliados.',
+            'notice' => 'Valores registados no contrato.',
         ])->header('Cache-Control', 'no-store, private');
     }
 }

@@ -18,7 +18,7 @@ final class ClientRegistryController extends Controller
 {
     private function needReady(): void
     {
-        abort_unless(CR::ready(), 503, 'Ainda não instalado. Na VPS execute: bash deploy/install-client-registry.sh');
+        abort_unless(CR::ready(), 503, 'Ainda não activado. Contacte o suporte técnico.');
     }
 
     private function client(int $id): object
@@ -119,7 +119,7 @@ final class ClientRegistryController extends Controller
     {
         Permissions::require($r->user(), 'mutuarios.editar');
         $this->needReady();
-        abort_unless(CreditDossier::ready(), 503, 'Os documentos ainda não estão instalados (bash deploy/install-credit-dossier.sh).');
+        abort_unless(CreditDossier::ready(), 503, 'Os documentos ainda não estão activados. Contacte o suporte técnico.');
         Portfolio::requireClient($r->user(), $id);
         $this->client($id);
         $r->validate(['foto' => ['required', 'file', 'max:'.CreditDossier::MAX_KB, 'mimes:jpg,jpeg,png,webp']],
@@ -180,7 +180,7 @@ final class ClientRegistryController extends Controller
         abort_unless($open || $legacy, 404, 'O mutuário não está na lista negra.');
         // A «Conduta» do cadastro tem de mudar primeiro; se falhar, nada fica a meio.
         if ($legacy) abort_unless(CR::setConduta($id, CR::CONDUTA_DEFAULT), 503,
-            'Não foi possível mudar a Conduta no cadastro. Na VPS execute: bash deploy/enable-client-full-edit.sh');
+            'Não foi possível mudar a Conduta no cadastro. Contacte o suporte técnico.');
         elseif (CR::conduta($id) !== null) CR::setConduta($id, CR::CONDUTA_DEFAULT);
         if ($open) {
             DB::table('cis_client_blacklist')->where('client_id', $id)->whereNull('removed_at')

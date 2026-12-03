@@ -35,6 +35,6 @@ class ClientDraftController extends Controller
         $input['created_at'] = now();
         $input['updated_at'] = now();
         $id = DB::connection('sqlite')->table('client_drafts')->insertGetId($input);
-        return response()->json(['id'=>$id,'estado'=>'rascunho','mensagem'=>'Rascunho guardado localmente. Não foi enviado ao MySQL Cloud.'], 201);
+        return response()->json(['id'=>$id,'estado'=>'rascunho','mensagem'=>'Rascunho guardado. Ainda não foi registado como mutuário.'], 201);
     }
 }

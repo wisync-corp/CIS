@@ -69,7 +69,7 @@ final class RhSettingsController extends Controller
     {
         Permissions::require($request->user(),'definicoes');
         abort_unless(Schema::hasTable('cis_rh_parameters') && Schema::hasTable('cis_rh_tax_tables'),
-            503,'As Definições de RH precisam de instalação na VPS.');
+            503,'As Definições de RH ainda não estão activadas. Contacte o suporte técnico.');
     }
 
     public function index(Request $request)
@@ -232,7 +232,7 @@ final class RhSettingsController extends Controller
     public function calendars(Request $request)
     {
         $this->authorizeSettings($request);
-        abort_unless(Schema::hasTable('cis_rh_holiday_calendars'),503,'Instale os calendários de RH na VPS.');
+        abort_unless(Schema::hasTable('cis_rh_holiday_calendars'),503,'Esta funcionalidade ainda não está activada. Contacte o suporte técnico.');
         $rows=DB::table('cis_rh_holiday_calendars as c')->leftJoin('users as u','u.id','=','c.created_by')
             ->orderByDesc('c.id')->paginate(20,['c.*','u.name as author'])->through(function ($row) {
                 $row->holidays=json_decode($row->holidays,true,512,JSON_THROW_ON_ERROR);
@@ -244,7 +244,7 @@ final class RhSettingsController extends Controller
     public function calendar(Request $request)
     {
         $this->authorizeSettings($request);
-        abort_unless(Schema::hasTable('cis_rh_holiday_calendars'),503,'Instale os calendários de RH na VPS.');
+        abort_unless(Schema::hasTable('cis_rh_holiday_calendars'),503,'Esta funcionalidade ainda não está activada. Contacte o suporte técnico.');
         $d=$request->validate([
             'year'=>['required','integer','between:1900,2200'],
             'company'=>['nullable','string','max:80'],
@@ -269,7 +269,7 @@ final class RhSettingsController extends Controller
 
     private function contractTypesAvailable(): void
     {
-        abort_unless(Schema::hasTable('cis_rh_contract_types'),503,'Instale os tipos de contrato de RH na VPS (deploy/install-rh-settings.sh).');
+        abort_unless(Schema::hasTable('cis_rh_contract_types'),503,'Esta funcionalidade ainda não está activada. Contacte o suporte técnico.');
     }
 
     /** Tipos de contrato com a contagem de colaboradores (campo «Tipo de contrato» da ficha). */

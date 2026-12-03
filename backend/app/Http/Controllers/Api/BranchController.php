@@ -14,7 +14,7 @@ final class BranchController extends Controller
 {
     private function ready(): void
     {
-        abort_unless(Branches::ready(), 503, 'Agências ainda não instaladas. Na VPS execute: bash deploy/install-user-management.sh');
+        abort_unless(Branches::ready(), 503, 'Agências ainda não activadas. Contacte o suporte técnico.');
     }
 
     /** Lista simples (todas as funções): para filtros e etiquetas. */

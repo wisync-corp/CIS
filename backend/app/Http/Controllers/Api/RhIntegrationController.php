@@ -14,7 +14,7 @@ final class RhIntegrationController extends Controller
 
     private function ready(): void
     {
-        abort_unless(Schema::hasTable('cis_rh_integration_events'),503,'Instale as integrações de RH na VPS.');
+        abort_unless(Schema::hasTable('cis_rh_integration_events'),503,'Esta funcionalidade ainda não está activada. Contacte o suporte técnico.');
     }
 
     private function admin(Request $r): void

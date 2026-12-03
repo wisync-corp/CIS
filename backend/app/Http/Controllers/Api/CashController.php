@@ -16,7 +16,7 @@ final class CashController extends Controller
         \App\Support\Permissions::require($user, $perms);
         abort_unless(filter_var(env('CIS_PRIVATE_PREVIEW', false), FILTER_VALIDATE_BOOLEAN), 503);
         abort_unless(Schema::hasTable('cis_cash_accounts') && Schema::hasTable('Extracto') && Schema::hasColumn('Extracto','account_id'),
-            503, 'O esquema da Caixa ainda não foi instalado.');
+            503, 'A Caixa ainda não está activada. Contacte o suporte técnico.');
         if ($write) {
             abort_unless(filter_var(env('CIS_CASH_WRITES_APPROVED', false), FILTER_VALIDATE_BOOLEAN), 503,
                 'Operações de Caixa não activadas neste ambiente. É necessária homologação financeira.');
@@ -152,7 +152,7 @@ final class CashController extends Controller
         });
         return response()->json([
             'movements'=>$rows,
-            'notice'=>'Movimentos da tabela Extracto com account_id identificado; dados históricos sem conta não são atribuídos automaticamente.'
+            'notice'=>'Movimentos com conta identificada; os movimentos antigos sem conta não são atribuídos automaticamente.'
         ])->header('Cache-Control','no-store, private');
     }
 

@@ -164,7 +164,7 @@ export default function CompanySettings({token,section}:{token:string;section:Co
   </label>;};
 
  return <div className="cis-co">
-  {!installed&&<div className="cis-co-alert bad"><AlertTriangle size={17}/><span>Tabela das configurações ainda não instalada. Na VPS: <code>bash deploy/install-company-settings.sh</code>. Até lá são usados os valores por defeito.</span></div>}
+  {!installed&&<div className="cis-co-alert bad"><AlertTriangle size={17}/><span>As configurações ainda não estão activadas; são usados os valores por defeito. Contacte o suporte técnico.</span></div>}
   {section==='perfil'&&missing.length>0&&<div className="cis-co-alert warn"><AlertTriangle size={17}/><span>Falta preencher: <b>{missing.map(f=>f.label).join(', ')}</b>.</span></div>}
   {SECTIONS.filter(s=>s.id===section).map(s=><section key={s.id} className="cis-panel cis-co-section">
    <div className="cis-co-section-head"><div><h3>{s.title}</h3><p>{s.desc}</p>{s.id==='perfil'&&<span className="cis-co-meter"><i><u style={{width:pct+'%'}}/></i><b>{pct}% preenchido</b></span>}</div>

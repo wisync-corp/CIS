@@ -18,7 +18,7 @@ final class FinancialReferenceController extends Controller
 
         if (!Schema::hasTable('cis_tabela_juros') || !Schema::hasTable('cis_tipos_movimento')) {
             return response()->json([
-                'message'=>'As duas tabelas de parametrização ainda não foram criadas no MySQL.',
+                'message'=>'A parametrização ainda não está activada. Contacte o suporte técnico.',
             ], 503)->header('Cache-Control', 'no-store, private');
         }
 

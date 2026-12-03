@@ -49,7 +49,7 @@ async function log(r:WaResult){
    estado:r.ok?'enviada':'falhada',detalhe:r.detail,modelo_id:r.meta.modelo_id||null,grupo:r.meta.grupo||null,mensagem:jobs.get(r.id)?.text??''})});
   if(!res.ok){const j=await res.json().catch(()=>({}));throw new Error((j as {message?:string}).message||'HTTP '+res.status);}
   const j=await res.json().catch(()=>({})) as {estado_registado?:boolean};
-  if(j.estado_registado===false&&!warnedStatus){warnedStatus=true;pushToast('erro','Registo sem estado enviada/falhada: na VPS execute bash deploy/install-message-center.sh',true);}}
+  if(j.estado_registado===false&&!warnedStatus){warnedStatus=true;pushToast('erro','O registo das mensagens ainda não guarda o estado (enviada/falhada). Contacte o suporte técnico.',true);}}
  catch(e){pushToast('erro',`Mensagem ${r.ok?'enviada':'não enviada'} para ${r.meta.cliente}, mas não ficou registada no CIS: ${e instanceof Error?e.message:'erro'}`,true);}
 }
 const jobs=new Map<string,WaJob>();

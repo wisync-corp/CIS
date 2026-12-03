@@ -74,7 +74,7 @@ class ContractTemplateController
 
     private static function ready(): void
     {
-        abort_unless(Schema::hasTable('cis_contract_templates'), 503, 'Modelos de contrato ainda não instalados. Execute: bash deploy/install-company-settings.sh');
+        abort_unless(Schema::hasTable('cis_contract_templates'), 503, 'Modelos de contrato ainda não activados. Contacte o suporte técnico.');
     }
 
     private function payload(): array

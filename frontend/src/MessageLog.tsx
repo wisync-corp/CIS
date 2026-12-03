@@ -38,7 +38,7 @@ export default function MessageLog({token,contrato,refreshKey=0}:{token:string;c
    <label>Canal<select value={canal} onChange={e=>{setCanal(e.target.value);setPage(1);}}><option value="todos">Todos</option>{Object.entries(CANAL).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
   </div>}
   {data&&<div className="cis-msg-log-tot"><span className="ok"><CheckCircle2 size={13}/> {data.totais.enviadas} enviada(s)</span><span className="fail"><AlertCircle size={13}/> {data.totais.falhadas} falhada(s)</span><span><ExternalLink size={13}/> {data.totais.abertas} aberta(s)</span><small>{inicio||fim?`${inicio?dt(inicio+' ').slice(0,10):'…'} a ${fim?dt(fim+' ').slice(0,10):'hoje'}`:'todo o período'}</small></div>}
-  {data&&!data.estado_disponivel&&<div className="cis-table-error" role="alert"><AlertCircle size={16}/> O registo ainda não guarda o estado (enviada/falhada). Na VPS execute: <code>bash deploy/install-message-center.sh</code></div>}
+  {data&&!data.estado_disponivel&&<div className="cis-table-error" role="alert"><AlertCircle size={16}/> O registo ainda não guarda o estado (enviada/falhada). Contacte o suporte técnico.</div>}
   {error&&<div className="cis-table-error" role="alert"><AlertCircle size={16}/>{error}</div>}
   {data&&(data.total_linhas===0?<p className="cis-msg-log-empty">Sem mensagens registadas {contrato?'para este contrato':'no período escolhido'}.</p>:<>
    <div className="cis-table-scroll"><table><thead><tr><th>Data</th><th>Mutuário</th><th>Contrato</th><th>Número</th><th>Canal</th><th>Estado</th><th>Utilizador</th></tr></thead>
