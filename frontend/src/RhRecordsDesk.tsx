@@ -1,3 +1,4 @@
+import RhIndemnityPlan from './RhIndemnityPlan';
 import RhMonthlyMap from './RhMonthlyMap';
 import RhEmployeeProfile from './RhEmployeeProfile';
 import {useCan} from './perms';
@@ -16,7 +17,7 @@ const titles=Object.fromEntries(rhSections);
 type Account={id:number;name:string;email:string;active?:boolean|number};
 type Employee={branch_name?:string|null;user?:Account|null;id:number;name:string;company:string;code:string;admission:string;category:string;status:string;
  resumo?:{departamento:string|null;profissao:string|null;telefone:string|null;documento_validade:string|null;preenchidos:number;campos:number}};
-type Row={payment_totals?:{planned:number;paid:number;balance:number};review_status?:'pendente'|'aprovado'|'rejeitado'|null;revision?:number;decision_note?:string|null;id:number;reference_date:string;parent_id:number|null;name:string;company:string;code:string;details:Record<string,string|null>};
+type Row={cancelled?:boolean;payment_totals?:{planned:number;paid:number;balance:number};review_status?:'pendente'|'aprovado'|'rejeitado'|null;revision?:number;decision_note?:string|null;id:number;reference_date:string;parent_id:number|null;name:string;company:string;code:string;details:Record<string,string|null>};
 type Page<T>={data:T[];current_page:number;last_page:number};
 type Response={employees:Page<Employee>&{total?:number};records:Page<Row>|null;totals:Partial<Record<RhSection|'colaboradores_activos',number>>};
 const names:Record<string,string>={salary_base:'Vencimento base (MT)',years:'Anos completos',paid_on:'Pago em',payment_reference:'Comprovativo',end:'Data final',regime:'Regime',rate:'Valor unitário (MT)',amount:'Montante (MT)',text:'Descrição'};
@@ -144,6 +145,7 @@ export default function RhRecordsDesk({token,section,onNavigate,onOpen}:{token:s
  const [filter,setFilter]=useState<Filter>('todos');
  const can=useCan();
  const [plan,setPlan]=useState<{signature:string;years:number;total_cents:number;installments:{date:string;cents:number}[]}|null>(null);
+ const [planDetail,setPlanDetail]=useState<number|null>(null);
  const [payment,setPayment]=useState<Row|null>(null);
  const [employeeProfile,setEmployeeProfile]=useState<{id:number|null}|null>(null);
  const [review,setReview]=useState<{row:Row;mode:'editar'|'aprovar'|'rejeitar'}|null>(null);
@@ -250,11 +252,11 @@ export default function RhRecordsDesk({token,section,onNavigate,onOpen}:{token:s
  :section==='indemnizacoes'?[
   {h:'Data',v:x=>date(x.reference_date)},{h:'Anos',v:x=>x.details.years??'—',num:true},{h:'Motivo',v:x=>x.details.text||'—',wrap:true},
   {h:'Planeado',v:x=>money((x.payment_totals?.planned??0)/100),num:true},{h:'Pago',v:x=>money((x.payment_totals?.paid??0)/100),num:true},
-  {h:'Saldo',v:x=>(x.payment_totals?.balance??0)>0?<strong>{money((x.payment_totals?.balance??0)/100)}</strong>:<Badge tone="ok">Liquidada</Badge>,num:true}]
+  {h:'Saldo',v:x=>x.details.cancelled_at?<Badge tone="neutral">Anulada</Badge>:(x.payment_totals?.balance??0)>0?<strong>{money((x.payment_totals?.balance??0)/100)}</strong>:<Badge tone="ok">Liquidada</Badge>,num:true},{h:'Plano',v:x=><button type="button" className="cis-edit-action" onClick={()=>setPlanDetail(x.id)}>Abrir plano</button>}]
  :[
   {h:'Indemnização',v:x=>x.parent_id?'#'+x.parent_id:'—'},{h:'Data prevista',v:x=>date(x.reference_date)},{h:'Montante',v:x=>money(x.details.amount),num:true},
   {h:'Pagamento',v:x=>x.details.paid_on?<><Badge state="paga"/><span className="rh-note">{date(x.details.paid_on)}{x.details.payment_reference?' · '+x.details.payment_reference:''}</span></>
-   :<button type="button" className="cis-edit-action" disabled={editing||!!payment} onClick={()=>setPayment(x)}>Registar pagamento</button>}];
+   :x.cancelled?<Badge tone="neutral">Anulada</Badge>:<button type="button" className="cis-edit-action" disabled={editing||!!payment} onClick={()=>setPayment(x)}>Registar pagamento</button>}];
  return <section className="cis-panel cis-proposals">
   {error&&<p className="cis-table-error" role="alert">{error}</p>}{status&&<p className="cis-msg-notice" role="status">{status}</p>}
   {!data&&!error&&<p role="status">A carregar…</p>}
@@ -285,7 +287,8 @@ export default function RhRecordsDesk({token,section,onNavigate,onOpen}:{token:s
     <table><thead><tr><th>Vencimento</th><th>Valor</th></tr></thead><tbody>{plan.installments.map(row=><tr key={row.date}><td>{row.date}</td><td>{mt(String(row.cents/100))}</td></tr>)}</tbody></table></div>}
    <div className="cis-prop-actions"><button type="submit" className="primary" disabled={busy||(!worker&&!chosen)}>{section==='indemnizacoes'?(plan?'Guardar plano':'Calcular prévia'):'Guardar'}</button><button type="button" disabled={busy} onClick={()=>setEditing(false)}>Cancelar</button></div>
   </form>}
-  {(section==='ferias'||section==='indemnizacoes')&&<RhMonthlyMap key={section} token={token} kind={section} revision={rev}/>}
+  {section==='indemnizacoes'&&planDetail!==null&&<RhIndemnityPlan key={planDetail} id={planDetail} token={token} onClose={()=>setPlanDetail(null)} onChanged={()=>setRev(v=>v+1)}/>}
+  {(section==='ferias'||section==='indemnizacoes')&&<RhMonthlyMap key={section} token={token} kind={section} revision={rev} onPlan={setPlanDetail}/>}
   {data&&!employeeProfile&&<>
    {worker&&<div className="rh-summary">
     {([[Users,'Colaboradores',data.totals.colaboradores??list.length,'no cadastro'],
