@@ -1827,6 +1827,15 @@ ok(DB::table('cis_rh_records')->where('parent_id',$planId)->count()===3
     && status(fn()=>$rhRecords->createIndemnityPlan(req('/x',$planReq,$user)))===409,'plano guarda todas as prestações e impede duplicados');
 
 
+$cancelPlan=['revision'=>1,'reason'=>'Plano duplicado no ensaio'];
+ok(status(fn()=>$rhRecords->cancelIndemnityPlan(req('/x',$cancelPlan,$user),$ind))===409,'plano com pagamento não pode ser anulado');
+$fullPlan=data($rhRecords->indemnityPlanDetails(req('/x',[],$user),$planId));
+ok(count($fullPlan['installments'])===3&&$fullPlan['can_cancel'],'ficha mostra todas as prestações do plano');
+$rhRecords->cancelIndemnityPlan(req('/x',$cancelPlan,$user),$planId);
+$cancelledPlan=data($rhRecords->indemnityPlanDetails(req('/x',[],$user),$planId));
+ok($cancelledPlan['cancelled_at']!==null&&!$cancelledPlan['can_cancel']&&count($cancelledPlan['installments'])===3
+    && DB::table('cis_rh_record_audit')->where('record_id',$planId)->where('action','plano_indemnizacao_anulado')->exists(),
+    'anulação conserva plano e prestações no histórico');
 echo "\nRelatórios de RH\n";
 $rhReport=new \App\Http\Controllers\Api\RhReportsController();
 $rhFebruary=data($rhReport->index(req('/x',['period'=>'2026-02','company'=>'Empresa fictícia'],$user)));
