@@ -70,6 +70,70 @@ final class RhReportsController extends Controller
         ])->header('Cache-Control','no-store, private');
     }
 
+    public function document(Request $r)
+    {
+        Permissions::require($r->user(),'definicoes');
+        abort_unless(Schema::hasTable('cis_rh_payroll'),503,'Instale as tabelas de RH na VPS.');
+        $data=$r->validate(['period'=>['required','date_format:Y-m'],'company'=>['nullable','string','max:80'],
+            'kind'=>['required','in:salarial,encargos'],'format'=>['nullable','in:docx']]);
+        $company=$data['company']??'';
+        $month=CarbonImmutable::parse($data['period'].'-01');
+        $from=$month->subMonthNoOverflow()->day(21)->toDateString();
+        $to=$month->day(20)->toDateString();
+        $title=$data['kind']==='salarial'?'Relatório Mensal de Processamento Salarial':'Mapa de Encargos Sociais e Fiscais';
+        $labels=$data['kind']==='salarial'
+            ? ['gross'=>'Vencimento','earnings'=>'Acréscimos','absence_deduction'=>'Desconto por faltas','base'=>'Vencimento base','net'=>'Salário líquido']
+            : ['base'=>'Vencimento base','employee_inss'=>'INSS colaborador','employer_inss'=>'INSS entidade','total_inss'=>'Total INSS','irps'=>'IRPS'];
+        $rows=DB::table('cis_rh_payroll as p')->join('cis_rh_employees as e','e.id','=','p.employee_id')
+            ->when(Schema::hasColumn('cis_rh_employees','branch_id'),
+                fn ($q)=>$q->leftJoin('cis_branches as b','b.id','=','e.branch_id')->leftJoin('cis_rh_departments as d','d.id','=','e.department_id')
+                    ->select('b.nome as branch','d.name as department'),
+                fn ($q)=>$q->selectRaw('NULL as branch, NULL as department'))
+            ->where('p.period',$month->toDateString())->where('p.status','finalizado')
+            ->when($company!=='',fn ($q)=>$q->where('e.company',$company))
+            ->orderBy('e.company')->orderBy('e.name')->orderBy('p.id')
+            ->addSelect('p.calculation','e.company','e.name','e.code')->get();
+        $totals=array_fill_keys(array_keys($labels),0);
+        $branches=$departments=$nominal=[];
+        $format=static fn (int $cents): string=>number_format($cents/100,2,',',' ');
+        foreach ($rows as $row) {
+            $amounts=json_decode($row->calculation,true,512,JSON_THROW_ON_ERROR)['amounts']??[];
+            $values=[];
+            foreach ($labels as $key=>$label) {
+                $values[$key]=(int)round((float)($amounts[$key]??0)*100);
+                $totals[$key]+=$values[$key];
+            }
+            $branch=$row->branch??($row->company?:'Balcão por atribuir');
+            $department=$row->department??'Sem departamento';
+            foreach ($values as $key=>$value) {
+                $branches[$branch][$key]=($branches[$branch][$key]??0)+$value;
+                $departments[$branch][$department][$key]=($departments[$branch][$department][$key]??0)+$value;
+            }
+            $nominal[]=[$row->code,$row->name,$branch,$department,...array_values(array_map($format,$values))];
+        }
+        $groupRows=[];
+        foreach ($departments as $branch=>$group) {
+            foreach ($group as $department=>$values) $groupRows[]=[$branch,$department,...array_values(array_map($format,$values))];
+        }
+        $byBranch=[];
+        foreach ($branches as $branch=>$values) $byBranch[]=[(string)$branch,...array_values(array_map($format,$values))];
+        $columns=array_values($labels);
+        $tables=[
+            ['title'=>'Síntese','columns'=>['Lançamentos finalizados',...$columns],
+                'rows'=>[[(string)$rows->count(),...array_values(array_map($format,$totals))]]],
+            ['title'=>'Por balcão','columns'=>['Balcão',...$columns],'rows'=>$byBranch],
+            ['title'=>'Por departamento','columns'=>['Balcão','Departamento',...$columns],'rows'=>$groupRows],
+            ['title'=>'Mapa nominal','columns'=>['Código','Colaborador','Balcão','Departamento',...$columns],'rows'=>$nominal],
+        ];
+        $meta=['Período de '.CarbonImmutable::parse($from)->format('d/m/Y').' a '.CarbonImmutable::parse($to)->format('d/m/Y'),
+            'Âmbito: '.($company?:'Todos os balcões'),'Valores em MT · apenas lançamentos finalizados',
+            'Emitido por '.$r->user()->name.' · '.now('Africa/Maputo')->format('d/m/Y H:i')];
+        if (($data['format']??null)==='docx') {
+            return \App\Services\RhReportWord::download($title,$meta,$tables,$data['kind'].'-'.$data['period'].'.docx');
+        }
+        return response()->json(compact('title','meta','tables'))->header('Cache-Control','no-store, private');
+    }
+
     private static function summary(?object $row,string $period,?string $closed): array
     {
         return ['period'=>substr($period,0,7),'closed_at'=>$closed,

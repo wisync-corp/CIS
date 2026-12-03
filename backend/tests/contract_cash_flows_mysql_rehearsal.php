@@ -1859,6 +1859,15 @@ ok(($cancelledMap->firstWhere('plan',$planId)['cancelled']??false)===true,
 
 echo "\nRelatórios de RH\n";
 $rhReport=new \App\Http\Controllers\Api\RhReportsController();
+$formal=data($rhReport->document(req('/x',['period'=>'2026-02','kind'=>'encargos','company'=>'Empresa fictícia'],$user)));
+ok(count($formal['tables'][3]['rows'])===1 && in_array('33,00',$formal['tables'][3]['rows'][0],true),
+    'mapa formal de encargos usa o lançamento finalizado e discrimina o INSS');
+$word=$rhReport->document(req('/x',['period'=>'2026-02','kind'=>'salarial','format'=>'docx'],$user));
+$archive=new \ZipArchive();
+ok($archive->open($word->getFile()->getPathname())===true && str_contains($archive->getFromName('word/document.xml'),'1 067,00'),
+    'Word recebe o mesmo mapa salarial em formato DOCX');
+$archive->close();
+unlink($word->getFile()->getPathname());
 $rhFebruary=data($rhReport->index(req('/x',['period'=>'2026-02','company'=>'Empresa fictícia'],$user)));
 ok($rhFebruary['current']['finalized']===1 && $rhFebruary['current']['net']==='1067.00'
     && $rhFebruary['previous']['total']===0 && count($rhFebruary['rows']['data'])===1,
