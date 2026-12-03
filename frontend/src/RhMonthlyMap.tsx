@@ -6,13 +6,13 @@ const dayMs=86400000;
 const week=['Seg','Ter','Qua','Qui','Sex','Sáb','Dom'];
 type Person={id:number;name:string;code:string};
 type Leave=Person&{start:string;end:string;status:'pendente'|'aprovado'|'rejeitado';calendar_days:number;holidays:string[];leave_days:number|null};
-type Installment=Person&{plan:number;due:string;amount_cents:number;paid_on:string|null;payment_reference:string|null};
+type Installment=Person&{cancelled:boolean;plan:number;due:string;amount_cents:number;paid_on:string|null;payment_reference:string|null};
 const iso=(d:Date)=>d.toISOString().slice(0,10);
 const localToday=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Africa/Maputo'}).format(new Date());
 const during=(date:string|null,month:string)=>!!date&&date.slice(0,7)===month;
 const sum=(rows:Installment[])=>rows.reduce((total,row)=>total+row.amount_cents,0)/100;
 
-export default function RhMonthlyMap({token,kind,revision}:{token:string;kind:'ferias'|'indemnizacoes';revision:number}){
+export default function RhMonthlyMap({token,kind,revision,onPlan}:{token:string;onPlan:(id:number)=>void;kind:'ferias'|'indemnizacoes';revision:number}){
  const [month,setMonth]=useState(()=>localToday().slice(0,7));
  const [data,setData]=useState<{month:string;revision:number;items:Leave[]|Installment[]}|null>(null);
  const [error,setError]=useState('');
@@ -41,7 +41,7 @@ export default function RhMonthlyMap({token,kind,revision}:{token:string;kind:'f
   {!month?<p>Seleccione um mês.</p>:!items&&!error?<p role="status">A carregar o mapa…</p>:null}
   {items&&(kind==='ferias'
    ?<LeaveMap key={month} month={month} rows={items as Leave[]}/>
-   :<IndemnityMap key={month} month={month} rows={items as Installment[]}/>)}
+   :<IndemnityMap key={month} month={month} rows={items as Installment[]} onPlan={onPlan}/>)}
  </section>;
 }
 
@@ -89,10 +89,10 @@ function LeaveMap({month,rows}:{month:string;rows:Leave[]}){
  </>;
 }
 
-function IndemnityMap({month,rows}:{month:string;rows:Installment[]}){
+function IndemnityMap({month,rows,onPlan}:{month:string;rows:Installment[];onPlan:(id:number)=>void}){
  const [filter,setFilter]=useState('todos');
  const today=localToday();
- const scheduled=rows.filter(row=>during(row.due,month));
+ const scheduled=rows.filter(row=>!row.cancelled&&during(row.due,month));
  const paid=rows.filter(row=>during(row.paid_on,month));
  const open=scheduled.filter(row=>!row.paid_on);
  const visible=filter==='previstas'?scheduled:filter==='pagas'?paid:filter==='abertas'?open:rows;
@@ -111,8 +111,8 @@ function IndemnityMap({month,rows}:{month:string;rows:Installment[]}){
   <div className="cis-table-scroll"><table className="rh-table">
    <thead><tr><th>Colaborador</th><th>Plano</th><th>Vencimento</th><th className="num">Valor</th><th>Estado</th><th>Pago em</th><th>Referência</th></tr></thead>
    <tbody>{visible.length?visible.map(row=><tr key={row.id}><td><strong>{row.name}</strong> · {row.code}</td>
-    <td>#{row.plan}</td><td>{date(row.due)}</td><td className="num">{money(row.amount_cents/100)}</td>
-    <td>{row.paid_on?<Badge tone="ok">Paga</Badge>:row.due<today?<Badge tone="warn">Em atraso</Badge>:<Badge tone="info">Por pagar</Badge>}</td>
+    <td><button type="button" className="cis-edit-action" onClick={()=>onPlan(row.plan)}>Abrir plano #{row.plan}</button></td><td>{date(row.due)}</td><td className="num">{money(row.amount_cents/100)}</td>
+    <td>{row.cancelled?<Badge tone="neutral">Anulada</Badge>:row.paid_on?<Badge tone="ok">Paga</Badge>:row.due<today?<Badge tone="warn">Em atraso</Badge>:<Badge tone="info">Por pagar</Badge>}</td>
     <td>{row.paid_on?date(row.paid_on):'—'}</td><td>{row.payment_reference??'—'}</td></tr>)
     :<tr><td colSpan={7}>Sem prestações ou pagamentos para a selecção.</td></tr>}</tbody>
   </table></div>

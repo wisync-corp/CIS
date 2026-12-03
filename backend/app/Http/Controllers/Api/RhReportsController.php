@@ -51,9 +51,11 @@ final class RhReportsController extends Controller
             ->where('r.reference_date','<=',$end)->whereRaw("JSON_UNQUOTE(JSON_EXTRACT(r.details,'$.end')) >= ?",[$start])->count();
 
         $debt=(clone $records)->where('r.kind','indemnizacoes')->where('r.reference_date','<=',$end)
+            ->where(fn ($q)=>$q->whereNull('r.details->cancelled_at')->orWhere('r.details->cancelled_at','>',$end.' 23:59:59'))
             ->selectRaw("COALESCE(SUM(CAST(JSON_UNQUOTE(JSON_EXTRACT(r.details,'$.amount')) AS DECIMAL(14,2))),0) AS agreed")->first();
         $installments=(clone $records)->where('r.kind','prestacoes')
             ->join('cis_rh_records as parent','parent.id','=','r.parent_id')->where('parent.reference_date','<=',$end)
+            ->where(fn ($q)=>$q->whereNull('parent.details->cancelled_at')->orWhere('parent.details->cancelled_at','>',$end.' 23:59:59'))
             ->selectRaw("COALESCE(SUM(CASE WHEN JSON_UNQUOTE(JSON_EXTRACT(r.details,'$.paid_on')) <= ? THEN CAST(JSON_UNQUOTE(JSON_EXTRACT(r.details,'$.amount')) AS DECIMAL(14,2)) ELSE 0 END),0) AS paid,
              COALESCE(SUM(CASE WHEN r.reference_date < ? AND (JSON_EXTRACT(r.details,'$.paid_on') IS NULL OR JSON_UNQUOTE(JSON_EXTRACT(r.details,'$.paid_on')) > ?) THEN CAST(JSON_UNQUOTE(JSON_EXTRACT(r.details,'$.amount')) AS DECIMAL(14,2)) ELSE 0 END),0) AS overdue",
                 [$end,$end,$end])->first();

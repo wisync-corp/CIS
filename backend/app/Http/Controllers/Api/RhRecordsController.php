@@ -121,10 +121,11 @@ final class RhRecordsController extends Controller
                     $q->whereBetween('r.reference_date',[$start,$end])
                         ->orWhereBetween('r.details->paid_on',[$start,$end]);
                 })->orderBy('r.reference_date')->orderBy('r.id')
-                ->get(['r.id','r.parent_id','r.reference_date','r.details','e.code','e.name'])
+                ->get(['r.id','r.parent_id','r.reference_date','r.details','e.code','e.name','p.details as plan_details'])
                 ->map(function ($row) {
                     $details=json_decode($row->details,true,512,JSON_THROW_ON_ERROR);
                     return ['id'=>$row->id,'plan'=>$row->parent_id,'code'=>$row->code,'name'=>$row->name,
+                        'cancelled'=>isset(json_decode($row->plan_details,true,512,JSON_THROW_ON_ERROR)['cancelled_at']),
                         'due'=>$row->reference_date,'amount_cents'=>(int)round((float)$details['amount']*100),
                         'paid_on'=>$details['paid_on']??null,'payment_reference'=>$details['payment_reference']??null];
                 });
@@ -193,6 +194,14 @@ final class RhRecordsController extends Controller
                     return $row;
                 });
         }
+        if (($filters['kind']??null)==='prestacoes' && $records) {
+            $cancelled=DB::table('cis_rh_records')->whereIn('id',$records->pluck('parent_id'))
+                ->whereNotNull('details->cancelled_at')->pluck('id')->all();
+            $records->through(function ($row) use ($cancelled) {
+                $row->cancelled=in_array($row->parent_id,$cancelled);
+                return $row;
+            });
+        }
         if (($filters['kind']??null)==='indemnizacoes' && $records) {
             $parts=DB::table('cis_rh_records')->where('kind','prestacoes')->whereIn('parent_id',$records->pluck('id'))
                 ->orderBy('reference_date')->orderBy('id')->get(['id','parent_id','reference_date','revision','details'])->groupBy('parent_id');
@@ -217,8 +226,8 @@ final class RhRecordsController extends Controller
             // Resumo de todas as indemnizações (não só da página): planeado, pago, saldo, vencidas e a vencer este mês.
             $today=now('Africa/Maputo')->toDateString();$month=substr($today,0,7);
             $cents=fn ($d)=>(int)round((float)(json_decode($d,true,512,JSON_THROW_ON_ERROR)['amount']??0)*100);
-            $parents=DB::table('cis_rh_records')->where('kind','indemnizacoes')->get(['id','details']);
-            $all=DB::table('cis_rh_records')->where('kind','prestacoes')->whereNotNull('parent_id')->get(['parent_id','reference_date','details']);
+            $parents=DB::table('cis_rh_records')->where('kind','indemnizacoes')->whereNull('details->cancelled_at')->get(['id','details']);
+            $all=DB::table('cis_rh_records')->where('kind','prestacoes')->whereIn('parent_id',$parents->pluck('id'))->get(['parent_id','reference_date','details']);
             $indemnity=['total'=>$parents->count(),'liquidadas'=>0,'planeado'=>0,'pago'=>0,'saldo'=>0,
                 'vencidas'=>['n'=>0,'valor'=>0],'este_mes'=>['n'=>0,'valor'=>0]];
             $paidBy=[];
@@ -246,7 +255,7 @@ final class RhRecordsController extends Controller
         $this->gate($r);
         $d=$r->validate(['employee_id'=>['required','integer'],'kind'=>['required','in:contratos,indemnizacoes']]);
         return response()->json(DB::table('cis_rh_records')->where('employee_id',$d['employee_id'])
-            ->where('kind',$d['kind'])->orderByDesc('reference_date')->get(['id','reference_date']));
+            ->where('kind',$d['kind'])->when($d['kind']==='indemnizacoes',fn ($q)=>$q->whereNull('details->cancelled_at'))->orderByDesc('reference_date')->get(['id','reference_date']));
     }
 
     private function employeeData(Request $r,bool $editing=false): array
@@ -497,6 +506,7 @@ final class RhRecordsController extends Controller
                 abort_if($d['reference_date']<$existing->reference_date,422,'A data é anterior ao registo associado.');
             }
             if ($kind==='prestacoes') {
+                abort_if(isset(json_decode($existing->details,true,512,JSON_THROW_ON_ERROR)['cancelled_at']),409,'O plano está anulado.');
                 $previous=DB::table('cis_rh_records')->where('parent_id',$parent)->where('kind','prestacoes')->pluck('details')
                     ->sum(fn ($json)=>(int)round((float)json_decode($json,true,512,JSON_THROW_ON_ERROR)['amount']*100));
                 $limit=(int)round((float)json_decode($existing->details,true,512,JSON_THROW_ON_ERROR)['amount']*100);
@@ -688,6 +698,46 @@ final class RhRecordsController extends Controller
         return response()->json(['id'=>$id],201);
     }
 
+    public function indemnityPlanDetails(Request $r,int $id)
+    {
+        $this->gate($r);
+        $plan=DB::table('cis_rh_records as p')->join('cis_rh_employees as e','e.id','=','p.employee_id')
+            ->where('p.kind','indemnizacoes')->where('p.id',$id)->first(['p.*','e.name','e.code']);
+        abort_unless($plan,404,'Plano de indemnização não encontrado.');
+        $details=json_decode($plan->details,true,512,JSON_THROW_ON_ERROR);
+        $parts=DB::table('cis_rh_records')->where('kind','prestacoes')->where('parent_id',$id)
+            ->orderBy('reference_date')->orderBy('id')->get(['id','reference_date','details'])->map(function ($part) {
+                $data=json_decode($part->details,true,512,JSON_THROW_ON_ERROR);
+                return ['id'=>$part->id,'due'=>$part->reference_date,'amount'=>$data['amount'],
+                    'paid_on'=>$data['paid_on']??null,'reference'=>$data['payment_reference']??null];
+            });
+        return response()->json(['id'=>$id,'name'=>$plan->name,'code'=>$plan->code,'revision'=>(int)$plan->revision,
+            'date'=>$plan->reference_date,'description'=>$details['text']??null,'total'=>$details['amount'],
+            'cancelled_at'=>$details['cancelled_at']??null,'reason'=>$details['cancellation_reason']??null,
+            'can_cancel'=>Permissions::can($r->user(),'utilizadores')&&!isset($details['cancelled_at'])&&!$parts->contains(fn ($p)=>$p['paid_on']!==null),
+            'installments'=>$parts])->header('Cache-Control','no-store, private');
+    }
+
+    public function cancelIndemnityPlan(Request $r,int $id)
+    {
+        $this->gate($r);
+        Permissions::require($r->user(),'utilizadores');
+        $d=$r->validate(['revision'=>['required','integer','min:1'],'reason'=>['required','string','max:255']]);
+        DB::transaction(function () use ($r,$id,$d) {
+            $plan=DB::table('cis_rh_records')->where('id',$id)->where('kind','indemnizacoes')->lockForUpdate()->first();
+            abort_unless($plan,404,'Plano de indemnização não encontrado.');
+            $before=json_decode($plan->details,true,512,JSON_THROW_ON_ERROR);
+            abort_if(isset($before['cancelled_at']) || (int)$plan->revision!==(int)$d['revision'],409,'O plano já foi alterado.');
+            abort_if(DB::table('cis_rh_records')->where('kind','prestacoes')->where('parent_id',$id)
+                ->whereNotNull('details->paid_on')->exists(),409,'Um plano com pagamentos não pode ser anulado.');
+            $after=$before+['cancelled_at'=>now('Africa/Maputo')->toDateTimeString(),'cancellation_reason'=>trim($d['reason'])];
+            DB::table('cis_rh_records')->where('id',$id)->update(['details'=>json_encode($after,JSON_THROW_ON_ERROR),
+                'revision'=>(int)$plan->revision+1,'updated_at'=>now()]);
+            $this->audit($r,(int)$plan->employee_id,$id,'plano_indemnizacao_anulado',['anterior'=>$before,'novo'=>$after]);
+        },3);
+        return response()->json(['saved'=>true]);
+    }
+
     public function payIndemnityInstallment(Request $r,int $id)
     {
         $this->gate($r);
@@ -695,13 +745,16 @@ final class RhRecordsController extends Controller
             'reference'=>['required','string','min:4','max:120'],'confirm'=>['required','accepted']]);
         abort_if($data['paid_on']>now('Africa/Maputo')->toDateString(),422,'A data de pagamento não pode ser futura.');
         DB::transaction(function () use ($r,$id,$data) {
+            $parentId=DB::table('cis_rh_records')->where('id',$id)->where('kind','prestacoes')->value('parent_id');
+            $parent=DB::table('cis_rh_records')->where('id',$parentId)->where('kind','indemnizacoes')->lockForUpdate()->first();
+            abort_unless($parent,404,'Plano de indemnização não encontrado.');
+            abort_if(isset(json_decode($parent->details,true,512,JSON_THROW_ON_ERROR)['cancelled_at']),409,'O plano está anulado.');
             $row=DB::table('cis_rh_records')->where('id',$id)->where('kind','prestacoes')->lockForUpdate()->first();
             abort_unless($row,404,'Prestação de indemnização não encontrada.');
             $details=json_decode($row->details,true,512,JSON_THROW_ON_ERROR);
             abort_if(isset($details['paid_on'])||(int)$row->revision!==(int)$data['revision'],
                 409,'A prestação já foi paga ou alterada. Actualize a lista.');
             abort_if((float)$details['amount']<=0,422,'A prestação não tem um montante positivo a liquidar.');
-            $parent=DB::table('cis_rh_records')->where('id',$row->parent_id)->where('kind','indemnizacoes')->first();
             abort_unless($parent&&$data['paid_on']>=$parent->reference_date,422,'Confirme a data da indemnização antes de registar o pagamento.');
             $paid=$details+['paid_on'=>$data['paid_on'],'payment_reference'=>trim($data['reference'])];
             DB::table('cis_rh_records')->where('id',$id)->update(['details'=>json_encode($paid,JSON_THROW_ON_ERROR),
