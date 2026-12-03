@@ -257,7 +257,7 @@ final class RhRecordsController extends Controller
             'company'=>['prohibited'],'code'=>['prohibited'],
             'name'=>['required','string','max:160'],'category'=>['nullable','string','max:80'],
             'admission'=>['required','date_format:Y-m-d'],'status'=>['required','in:activo,inactivo'],
-            'profile'=>['sometimes','array:short_name,sex,birth,civil,nationality,birthplace,dependents,document_type,document_number,issued,expiry,issue_place,nuit,inss,phone,email,locality,district,postal,bank,bank_code,account,company_account,establishment,department,profession,contract_type,professional_status,retirement,departure,departure_reason,pay_regime,base_salary,contribute'],
+            'profile'=>['sometimes','array:short_name,sex,birth,civil,nationality,birthplace,dependents,document_type,document_number,issued,expiry,issue_place,nuit,inss,phone,email,locality,district,postal,bank,bank_code,account,company_account,establishment,department,profession,contract_type,professional_status,retirement,departure,departure_reason,pay_regime,base_salary,contribute,leave_opening_date,leave_opening_days,leave_opening_reason'],
             'profile.short_name'=>['nullable','string','max:60'],
             'profile.sex'=>['nullable','in:Masculino,Feminino'],
             'profile.birth'=>['nullable','date_format:Y-m-d','before_or_equal:today'],
@@ -288,6 +288,9 @@ final class RhRecordsController extends Controller
             'profile.professional_status'=>['nullable','string','max:120'],
             'profile.retirement'=>['nullable','string','max:120'],
             'profile.departure'=>['nullable','date_format:Y-m-d','after_or_equal:admission'],
+            'profile.leave_opening_date'=>['nullable','required_with:profile.leave_opening_days,profile.leave_opening_reason','date_format:Y-m-d','after_or_equal:admission','before_or_equal:'.now('Africa/Maputo')->toDateString()],
+            'profile.leave_opening_days'=>['nullable','required_with:profile.leave_opening_date,profile.leave_opening_reason','integer','min:0','max:366'],
+            'profile.leave_opening_reason'=>['nullable','required_with:profile.leave_opening_date,profile.leave_opening_days','string','max:255'],
             'profile.departure_reason'=>['nullable','string','max:120'],
             'profile.pay_regime'=>['nullable','in:Mensal,Hora,Diário'],
             'profile.base_salary'=>['nullable','numeric','min:0','max:9999999999','decimal:0,2'],
@@ -324,9 +327,22 @@ final class RhRecordsController extends Controller
                 'profile_encrypted'=>Crypt::encryptString(json_encode($profile,JSON_THROW_ON_ERROR)),
             ]);
             $this->audit($r,$id,null,'colaborador_criado',$row+['campos_ficha'=>array_keys($profile)]);
+            $this->auditLeaveOpening($r,$id,[],$profile);
             return $id;
         },3);
         return response()->json(['id'=>$id],201);
+    }
+
+    private function auditLeaveOpening(Request $r,int $employee,array $old,array $profile): void
+    {
+        $before=['date'=>$old['leave_opening_date']??null,'days'=>isset($old['leave_opening_days'])?(int)$old['leave_opening_days']:null,
+            'reason'=>$old['leave_opening_reason']??null];
+        $after=['date'=>$profile['leave_opening_date']??null,'days'=>isset($profile['leave_opening_days'])?(int)$profile['leave_opening_days']:null,
+            'reason'=>$profile['leave_opening_reason']??null];
+        if ($before===$after) return;
+        Permissions::require($r->user(),'utilizadores');
+        abort_if($after['date']===null,422,'Para rectificar o saldo de abertura, indique a data, os dias e a justificação.');
+        $this->audit($r,$employee,null,'saldo_abertura_ferias',['anterior'=>$before,'novo'=>$after]);
     }
 
     public function employeeProfile(Request $r,int $id)
@@ -372,6 +388,7 @@ final class RhRecordsController extends Controller
             } else {
                 unset($profile['department']);
             }
+            $this->auditLeaveOpening($r,$id,$old,$profile);
             $revision=(int)$row->profile_revision+1;
             DB::table('cis_rh_employees')->where('id',$id)->update($base+[
                 'profile_encrypted'=>Crypt::encryptString(json_encode($profile,JSON_THROW_ON_ERROR)),
