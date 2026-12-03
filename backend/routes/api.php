@@ -38,6 +38,7 @@ Route::middleware('auth:sanctum')->group(function(){
         Route::post('/','issue')->middleware('throttle:10,1');
         Route::post('{id}/revogar','revoke')->whereNumber('id')->middleware('throttle:10,1');
     });
+    Route::get('cis/rh/relatorios/documento',[\App\Http\Controllers\Api\RhReportsController::class,'document'])->middleware('throttle:30,1');
     Route::get('cis/rh/relatorios',[\App\Http\Controllers\Api\RhReportsController::class,'index'])->middleware('throttle:60,1');
     Route::prefix('cis/rh/folha')->controller(\App\Http\Controllers\Api\RhPayrollController::class)->group(function () {
         Route::post('simulador','simulate')->middleware('throttle:30,1');
