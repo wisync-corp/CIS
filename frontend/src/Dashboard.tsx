@@ -14,12 +14,12 @@ import logoSimbolo from './assets/brand/cis-simbolo-claro.svg';
 import {Ban,AlertTriangle,CalendarClock,X as XIcon,CreditCard} from 'lucide-react';
 import BlacklistDesk from './BlacklistDesk';
 import LongDelinquency,{type Candidates} from './LongDelinquency';
-import {LayoutDashboard, Users, FileText, Wallet, ReceiptText, BarChart3, Settings, ShieldCheck, Menu, Search, Bell, Landmark, ArrowUpRight, ArrowDownRight, LockKeyhole, CalendarDays, MessageSquare} from 'lucide-react';
+import {LayoutDashboard, Users, FileText, Wallet, ReceiptText, BarChart3, Settings, ShieldCheck, Menu, Search, Bell, Landmark, ArrowUpRight, ArrowDownRight, LockKeyhole, CalendarDays, MessageSquare, Info} from 'lucide-react';
 import LegacyTable from './LegacyTable';
 import CashDesk from './CashDesk';
 import ExtractoDesk from './ExtractoDesk';
 import ContractProfile from './ContractProfile';
-import MessageCenter,{type MessagePreset} from './MessageCenter';
+import MessageCenter from './MessageCenter';
 import ReportsDesk from './ReportsDesk';
 import Toaster from './Toaster';
 import {setWaToken} from './waBridge';
@@ -161,7 +161,7 @@ export default function Dashboard({token, name, role, permissions, agency, theme
  const [noticePage,setNoticePage]=useState(1);
  const [noticeOpen,setNoticeOpen]=useState(false);
  // Mensagem de WhatsApp a partir dos avisos (o mesmo centro de mensagens do Extracto).
- const [noticeMsg,setNoticeMsg]=useState<{contrato:string;preset:MessagePreset}|null>(null);
+ const [noticeInfo,setNoticeInfo]=useState<string|null>(null);
  // «Avisos de hoje» é um informe temporário: fechado, fica fechado nesta sessão (até ao dia seguinte).
  const stripKey='cis_avisos_hoje_fechado_'+new Date().toLocaleDateString('en-CA',{timeZone:'Africa/Maputo'});
  const [stripClosed,setStripClosed]=useState(()=>{try{return sessionStorage.getItem(stripKey)==='1';}catch{return false;}});
@@ -279,15 +279,13 @@ export default function Dashboard({token, name, role, permissions, agency, theme
     {notices?.resumo&&<p className="cis-notice-summary">{noticeKind==='lista_negra'?<>{notices.resumo.lista_negra.mutuarios} mutuário(s) em lista negra · {noticeMoney.format(notices.resumo.lista_negra.valor)} MT por cobrar{notices.resumo.lista_negra.dias_max!=null&&notices.resumo.lista_negra.dias_max>0?<> · atraso máximo de <b>{notices.resumo.lista_negra.dias_max} dias</b></>:null}. Fora da carteira corrente.</>:noticeKind==='atraso'?<>{noticeMoney.format(notices.resumo.atraso.valor)} MT em atraso{notices.resumo.atraso.dias_max!=null?<> · atraso máximo de <b>{notices.resumo.atraso.dias_max} dias</b></>:null}.</>:<>{noticeMoney.format(notices.resumo.cobranca.valor)} MT a cobrar nos próximos {notices.antecedencia} dia(s){notices.resumo.cobranca.dias_min!=null?<> · a próxima {notices.resumo.cobranca.dias_min===0?<b>vence hoje</b>:<>vence em <b>{notices.resumo.cobranca.dias_min} dia(s)</b></>}</>:null}.</>}</p>}
     {noticeBusy?<p role="status">A consultar avisos…</p>:noticeError?<p role="alert">Não foi possível consultar os avisos.</p>:!notices?.linhas.length?<p>Sem prestações a apresentar.</p>:<>
      <div className="cis-table-scroll"><table><thead><tr><th>Contrato</th><th>Mutuário</th><th>Prestação</th><th>Vencimento</th><th>Dias</th><th>Valor previsto</th><th>Acção</th></tr></thead><tbody>
-      {notices.linhas.map((row,index)=><tr key={row.contrato+'-'+row.parcela+'-'+index}><td>{row.contrato}</td><td>{row.mutuário}</td><td>{row.parcela}</td><td>{row.vencimento?.slice(0,10)}</td><td>{(()=>{const d=noticeDays(row.dias);return <span className={'cis-days '+d.tone}>{d.text}</span>;})()}</td><td>{row.valor!=null?noticeMoney.format(Number(row.valor))+' MT':'—'}</td><td><div className="cis-notice-actions">{can('mensagens')&&<button type="button" className="cis-notice-wa" title={'Enviar mensagem de WhatsApp a '+row.mutuário} aria-label={'Enviar mensagem de WhatsApp a '+row.mutuário+' (contrato '+row.contrato+')'}
-       onClick={()=>setNoticeMsg({contrato:row.contrato,preset:{modelo:noticeKind==='cobranca'?{nome:'Lembrete de vencimento',corpo:'Caro(a) {Primeiro Nome}, lembramos que a prestação do contrato {Nr do Contracto} vence a {Data de Cobrança}.\nValor a pagar: {Valor a Pagar} MT.\nObrigado.'}
-        :{nome:'Pagamento atrasado',corpo:'Caro(a) {Primeiro Nome}, o contrato {Nr do Contracto} tem {Prestações Vencidas} prestação(ões) vencida(s) desde {Data de Cobrança} ({Dias de Atraso} dia(s) de atraso).\nValor em dívida: {Valor em Dívida} MT.\nPedimos que regularize o pagamento com a maior brevidade. Obrigado.'}}})}><MessageSquare size={16}/></button>}
+      {notices.linhas.map((row,index)=><tr key={row.contrato+'-'+row.parcela+'-'+index}><td>{row.contrato}</td><td>{row.mutuário}</td><td>{row.parcela}</td><td>{row.vencimento?.slice(0,10)}</td><td>{(()=>{const d=noticeDays(row.dias);return <span className={'cis-days '+d.tone}>{d.text}</span>;})()}</td><td>{row.valor!=null?noticeMoney.format(Number(row.valor))+' MT':'—'}</td><td><div className="cis-notice-actions"><button type="button" className="cis-notice-info" title={'Informação do contrato '+row.contrato} aria-label={'Informação do contrato '+row.contrato+' ('+row.mutuário+')'} onClick={()=>setNoticeInfo(row.contrato)}><Info size={16}/></button>
        <button type="button" className="cis-client-edit" aria-label={'Abrir contrato '+row.contrato} onClick={()=>{setExtractoContract(row.contrato);setActive('Contratos e prestações');setNoticeOpen(false);window.scrollTo({top:0});}}>Abrir <ArrowUpRight size={15}/></button></div></td></tr>)}
      </tbody></table></div>
      {notices.paginas>1&&<div className="cis-collections-pagination"><button type="button" disabled={noticePage<=1} onClick={()=>setNoticePage(p=>p-1)}>Anterior</button><span>{noticePage} / {notices.paginas}</span><button type="button" disabled={noticePage>=notices.paginas} onClick={()=>setNoticePage(p=>p+1)}>Seguinte</button></div>}
     </>}
-    {noticeMsg&&<div className="cis-msg-overlay" role="dialog" aria-modal="true" aria-label="Centro de mensagens" onClick={()=>setNoticeMsg(null)}>
-     <div onClick={ev=>ev.stopPropagation()}><MessageCenter key={noticeMsg.contrato+noticeKind} token={token} contrato={noticeMsg.contrato} preset={noticeMsg.preset} onClose={()=>setNoticeMsg(null)}/></div></div>}
+    {noticeInfo&&<ExtractoDesk key={noticeInfo} token={token} role={can('extractos.geral')?'administrador':role} portalTo={noticeDialog.current} infoOnly={{contrato:noticeInfo,onClose:()=>setNoticeInfo(null)}}
+     onOpenContracts={numero=>{setNoticeInfo(null);setExtractoContract(numero??null);setActive('Contratos e prestações');setNoticeOpen(false);window.scrollTo({top:0});}}/>}
    </dialog>}{!(active==='Mutuários'&&clientProfileOpen)&&active!=='Perfil'&&active!=='Caixa'&&active!=='Simulador'&&active!=='Visão geral'&&<><div className="cis-kicker">{active in RH_SUBTITLES?'CIS · RECURSOS HUMANOS':'CIS · SISTEMA DE INFORMAÇÃO DE CRÉDITO'}</div>
     <div className="cis-title-row"><div><h1>{active==='Visão geral'?'Bem-vindo ao CIS':active}</h1><p>{active==='Visão geral'?(homeTab==='dashboard'?'Dashboard de análise: carteira, mutuários e desempenho financeiro.':'Visão integrada da carteira de microcrédito e das operações financeiras.') :active==='Caixa'?'Gestão de contas, saldos e movimentos financeiros da instituição.':active==='Mensagens'?'Modelos, envio pelo WhatsApp Web e registo das mensagens enviadas aos mutuários.':active==='Agenda de cobrança'?'Folha de cobrança do dia: promessas de pagamento, contactos agendados, atrasos sem contacto e lembretes automáticos.':active==='Propostas'?'Propostas de crédito: análise do mutuário, aprovação por limites e desembolso só a partir de propostas aprovadas.':active==='Relatórios'?'Relatórios de gestão (cobranças, atrasos, gestores de crédito, evolução, Caixa, novo crédito) e regulatórios para o Banco de Moçambique.':active==='Definições'?'Dados da empresa, regras de crédito, parametrização e preferências do sistema.':RH_SUBTITLES[active]??'Consulta segura dos registos do sistema de microcrédito.'}</p></div><span className="cis-readonly">{active==='Mutuários'||active==='Propostas'||active==='Agenda de cobrança'||active==='Caixa'||active==='Mensagens'||active==='Relatórios'||active==='Definições'||active in RH_SUBTITLES?<><ShieldCheck size={15}/> Acesso protegido</>:<><LockKeyhole size={15}/> Só leitura</>}</span></div></>}
     {(()=>{const g=rhGroupOf(active,can('utilizadores'));if(!g)return null;rhLast.current[g[0]]=active;rhLastPage.current=active;

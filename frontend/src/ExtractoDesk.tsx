@@ -75,7 +75,9 @@ function fieldValue(row:object,column:Field,csv=false){
  return value;
 }
 
-export default function ExtractoDesk({token,role,preset,onClearPreset,onOpenContracts}:{token:string;role:string;preset?:ExtractoPreset|null;onClearPreset?:()=>void;onOpenContracts:(numero?:string)=>void}){
+// infoOnly: abre só o painel «Informação» do contrato (o mesmo do Extracto), noutro ecrã — p.ex. nos Avisos.
+// portalTo: onde desenhar os painéis (dentro de um <dialog> modal, o document.body ficaria por baixo).
+export default function ExtractoDesk({token,role,preset,onClearPreset,onOpenContracts,infoOnly,portalTo}:{token:string;role:string;preset?:ExtractoPreset|null;onClearPreset?:()=>void;onOpenContracts:(numero?:string)=>void;infoOnly?:{contrato:string;onClose:()=>void};portalTo?:HTMLElement|null}){
  const company=useCompanyProfile(token);
  const can=useCan();
  const isAdmin=role==='administrador';
@@ -131,12 +133,13 @@ export default function ExtractoDesk({token,role,preset,onClearPreset,onOpenCont
   return j as T;
  }
 
- useEffect(()=>{if(!isAdmin)return;const c=new AbortController();
+ useEffect(()=>{if(!isAdmin||infoOnly)return;const c=new AbortController();
   getJson<{accounts?:Account[]}>('/cis/caixa/contas',c.signal).then(j=>setAccounts(j.accounts??[])).catch(()=>{});return()=>c.abort();
  // eslint-disable-next-line react-hooks/exhaustive-deps
  },[token,isAdmin]);
 
  useEffect(()=>{
+  if(infoOnly)return;
   if(!datesOk){setError('A data final tem de ser igual ou posterior à data inicial.');return;}
   const c=new AbortController();setLoading(true);setError('');
   getJson<GeralResp|ClientesResp>('/cis/extractos/'+mode+'?'+params({page:String(page)}),c.signal)
@@ -181,6 +184,16 @@ export default function ExtractoDesk({token,role,preset,onClearPreset,onOpenCont
   try{setInfo(await getJson<Informacao>('/cis/extractos/informacao?'+new URLSearchParams({contrato:numero})));}
   catch(err){setInfo(null);setInfoError(err instanceof Error?err.message:'Não foi possível abrir a informação do contrato.');}finally{setInfoBusy('');}
  }
+ const infoOpened=useRef(false);
+ useEffect(()=>{if(!infoOnly)return;infoOpened.current=false;void openInfo(infoOnly.contrato);
+ // eslint-disable-next-line react-hooks/exhaustive-deps
+ },[infoOnly?.contrato]);
+ useEffect(()=>{if(!infoOnly)return;if(info){infoOpened.current=true;return;}
+  if(infoBusy)return;
+  if(infoOpened.current){if(!evidence&&!msgContract)infoOnly.onClose();return;}
+  if(infoError){pushToast('erro',infoError);infoOnly.onClose();}
+ // eslint-disable-next-line react-hooks/exhaustive-deps
+ },[info,infoBusy,infoError,evidence,msgContract]);
  async function infoEvidence(numero:string){
   setEvidenceBusy(true);setInfoError('');
   try{setEvidence(await getJson<Evidence>('/cis/extractos/evidencia?'+new URLSearchParams({contrato:numero,direccao:directions.clientes,ordenar:sortFields.clientes})));}
@@ -251,7 +264,7 @@ export default function ExtractoDesk({token,role,preset,onClearPreset,onOpenCont
  const canEvidence=mode==='geral'?!!data&&data.total_linhas>0:!!(cliente||contrato);
 
  return <>
-  <section className="cis-panel cis-list-panel cis-extracto">
+  {!infoOnly&&<section className="cis-panel cis-list-panel cis-extracto">
    <div className="cis-panel-head"><div><h2>Extracto de movimentos</h2><p>{mode==='geral'?'Entradas e saídas registadas na Caixa (Extracto).':'Prestações dos mutuários: em curso, em atraso e pagas.'}</p></div>
     <div className="cis-extracto-modes" role="tablist" aria-label="Tipo de extracto">
      {isAdmin&&<button type="button" role="tab" aria-selected={mode==='geral'} className={mode==='geral'?'selected':''} onClick={()=>switchMode('geral')}>Geral</button>}
@@ -334,7 +347,7 @@ export default function ExtractoDesk({token,role,preset,onClearPreset,onOpenCont
     </table></div>
     <div className="cis-table-footer"><span>{data.total_linhas.toLocaleString('pt-MZ')} registos · Página {page} de {lastPage}</span><div><button type="button" disabled={page<=1} onClick={()=>setPage(p=>Math.max(1,p-1))}><ChevronLeft size={17}/> Anterior</button><button type="button" disabled={page>=lastPage} onClick={()=>setPage(p=>p+1)}>Seguinte <ChevronRight size={17}/></button></div></div>
    </>)}
-  </section>
+  </section>}
 
   {evidence&&createPortal(<div className="cis-evidence-overlay" role="dialog" aria-modal="true" aria-label="Extracto de conta">
    <div className="cis-evidence-bar"><b>Pré-visualização do extracto do mutuário</b>{pdfFormat}
@@ -365,7 +378,7 @@ export default function ExtractoDesk({token,role,preset,onClearPreset,onOpenCont
      <tbody>{evidence.movimentos.map(m=><tr key={m.codigo}><td>{dt(m.data)}</td><td>{m.codigo}</td><td>{m.descricao}</td><td>{m.contrato}{m.parcela?' · P'+m.parcela:''}</td><td>{m.tipo}</td><td className="num">{mt(m.valor)}</td></tr>)}</tbody></table>:<p>Sem movimentos registados no período.</p>}</section>
     <footer><ShieldCheck size={14}/><span>Código de verificação <b>{evidence.codigo_verificacao}</b> · documento gerado pelo CIS a partir dos registos do sistema. Valores em Meticais (MT).</span><PoweredBy/></footer>
    </article>
-  </div>,document.body)}
+  </div>,portalTo??document.body)}
 
   {info&&createPortal(<div className="cis-info-backdrop" onClick={()=>setInfo(null)}>
    <aside className="cis-info" role="dialog" aria-modal="true" aria-label={'Informação do contrato '+info.contrato} onClick={ev=>ev.stopPropagation()}>
@@ -397,11 +410,11 @@ export default function ExtractoDesk({token,role,preset,onClearPreset,onOpenCont
      <button type="button" onClick={()=>void infoEvidence(info.contrato)} disabled={evidenceBusy}><FileText size={15}/> {evidenceBusy?'A preparar…':'Extracto de conta (PDF)'}</button>
     </div>
    </aside>
-  </div>,document.body)}
+  </div>,portalTo??document.body)}
 
   {msgContract&&createPortal(<div className="cis-msg-overlay" style={msgPreset?{zIndex:110}:undefined} role="dialog" aria-modal="true" aria-label="Centro de mensagens" onClick={()=>{setMsgContract(null);setMsgPreset(null);}}>
    <div onClick={ev=>ev.stopPropagation()}><MessageCenter key={msgContract+(msgPreset?':p':'')} token={token} contrato={msgContract} preset={msgPreset??undefined} onClose={()=>{setMsgContract(null);setMsgPreset(null);}}/></div>
-  </div>,document.body)}
+  </div>,portalTo??document.body)}
 
   {geralDoc&&createPortal(<div className="cis-evidence-overlay" role="dialog" aria-modal="true" aria-label="Extracto geral">
    <div className="cis-evidence-bar"><b>Pré-visualização do extracto geral</b>{pdfFormat}
@@ -425,6 +438,6 @@ export default function ExtractoDesk({token,role,preset,onClearPreset,onOpenCont
      <tbody>{geralDoc.linhas.map(row=><tr key={row.codigo}>{pdfFields('geral').map(column=><td key={column.key} className={column.format==='money'?'num':undefined}>{column.key==='valor'?(row.tipo==='entrada'?'+':'−')+' '+fieldValue(row,column):fieldValue(row,column)}</td>)}</tr>)}</tbody></table></section>
     <footer><ShieldCheck size={14}/><span>Código de verificação <b>{geralDoc.codigo_verificacao}</b> · documento gerado pelo CIS a partir dos registos do Extracto. Valores em Meticais (MT).</span><PoweredBy/></footer>
    </article>
-  </div>,document.body)}
+  </div>,portalTo??document.body)}
  </>;
 }
