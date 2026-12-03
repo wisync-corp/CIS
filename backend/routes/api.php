@@ -63,6 +63,8 @@ Route::middleware('auth:sanctum')->group(function(){
         Route::put('colaboradores/{id}/ficha','updateEmployee')->whereNumber('id')->middleware('throttle:20,1');
         Route::post('indemnizacoes/previa','quoteIndemnity')->middleware('throttle:30,1');
         Route::post('indemnizacoes/plano','createIndemnityPlan')->middleware('throttle:20,1');
+        Route::get('indemnizacoes/{id}/plano','indemnityPlanDetails')->whereNumber('id')->middleware('throttle:60,1');
+        Route::post('indemnizacoes/{id}/anular','cancelIndemnityPlan')->whereNumber('id')->middleware('throttle:20,1');
         Route::post('prestacoes/{id}/pagar','payIndemnityInstallment')->whereNumber('id')->middleware('throttle:20,1');
         Route::put('termos/{id}','updateTerms')->whereNumber('id')->middleware('throttle:20,1');
         Route::post('termos/{id}/decisao','decideTerms')->whereNumber('id')->middleware('throttle:20,1');
