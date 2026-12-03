@@ -406,7 +406,7 @@ export default function ExtractoDesk({token,role,preset,onClearPreset,onOpenCont
     {infoError&&<div className="cis-table-error" role="alert"><AlertCircle size={17}/>{infoError}</div>}
     <div className="cis-info-actions">
      <button type="button" onClick={()=>onOpenContracts(info.contrato)}><FileText size={15}/> Abrir contrato e prestações</button>
-     {can('mensagens')&&<button type="button" className="primary" onClick={()=>setMsgContract(info.contrato)}><MessageSquare size={15}/> Mensagem ao mutuário</button>}
+     {can('mensagens')&&<button type="button" className="primary" onClick={()=>{setMsgContract(info.contrato);setInfo(null);}}><MessageSquare size={15}/> Mensagem ao mutuário</button>}
      <button type="button" onClick={()=>void infoEvidence(info.contrato)} disabled={evidenceBusy}><FileText size={15}/> {evidenceBusy?'A preparar…':'Extracto de conta (PDF)'}</button>
     </div>
    </aside>
