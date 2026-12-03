@@ -113,6 +113,11 @@ final class RhPayrollController extends Controller
         $rate=$amendment?json_decode($amendment->details,true,512,JSON_THROW_ON_ERROR)['rate']:$details['rate'];
         $input+=['regime'=>$details['regime'],'rate'=>$rate,'contract_id'=>$contract->id,'amendment_id'=>$amendment?->id];
         $rules=RhSettingsController::rulesFor($reference,$employee->company,$employee->category,$employee->code);
+        $calendarCache=[];
+        [$leaveDays,$leaveIds]=$this->paidLeave($employee,$contract,$details,$start,$reference,$calendarCache);
+        if ($leaveIds) {
+            $rules['paid_leave']=['days'=>$leaveDays,'requests'=>$leaveIds];
+        }
         $result=RhPayrollCalculation::run($input,$rules);
         $payload=['input'=>$input]+$result;
         return $payload+['signature'=>hash_hmac('sha256',json_encode($payload,JSON_THROW_ON_ERROR),(string)config('app.key'))];
@@ -310,6 +315,10 @@ final class RhPayrollController extends Controller
                             [$days,$calendarVersions]=$this->businessDays($from,$to,$employee->company,$calendars);
                         }
                     }
+                    if ($days!==null) {
+                        [$leaveDays]=$this->paidLeave($employee,$contract,$details,$start,$reference,$calendars);
+                        $days=max(0,(float)$days-$leaveDays);
+                    }
                     $input=['employee_id'=>(int)$employee->id,'period'=>$d['period'],'days_worked'=>$days,'hours_worked'=>null];
                     $snapshot=json_encode(['input'=>$input,'amounts'=>null,'rules'=>['reference'=>$reference,
                         'contract_id'=>$contract->id,'days_mode'=>$mode,'base_days'=>$days!==null&&($mode['Valor']??null)==='base_mensal'?$base:null,'holiday_calendars'=>$calendarVersions]],JSON_THROW_ON_ERROR);
@@ -325,6 +334,32 @@ final class RhPayrollController extends Controller
         }
         if ($batch->isEmpty()) DB::transaction(fn ()=>$this->lockPeriod($period));
         return response()->json(['created'=>$created,'issues'=>$issues,'next'=>$workers->count()>25?$batch->last()->id:null]);
+    }
+
+    private function paidLeave(object $employee,object $contract,array $details,string $start,string $end,array &$cache): array
+    {
+        $start=max($start,$employee->admission,$contract->reference_date);
+        $end=min($end,$details['end']??$end);
+        if ($start>$end) return [0,[]];
+        $requests=DB::table('cis_rh_records')->where('employee_id',$employee->id)->where('kind','ferias')
+            ->where('review_status','aprovado')->where('reference_date','<=',$end)->where('details->end','>=',$start)
+            ->orderBy('reference_date')->orderBy('id')->get(['id','reference_date','details']);
+        $days=0;
+        $ids=[];
+        $coveredThrough=null;
+        foreach ($requests as $request) {
+            $from=max($start,$request->reference_date);
+            $to=min($end,json_decode($request->details,true,512,JSON_THROW_ON_ERROR)['end']);
+            if ($coveredThrough!==null && $from<=$coveredThrough) {
+                $from=CarbonImmutable::parse($coveredThrough)->addDay()->toDateString();
+            }
+            if ($from>$to) continue;
+            [$count]=$this->businessDays($from,$to,$employee->company,$cache);
+            $days+=$count;
+            $coveredThrough=$to;
+            $ids[]=(int)$request->id;
+        }
+        return [$days,$ids];
     }
 
     private function businessDays(string $from,string $to,string $company,array &$cache): array
