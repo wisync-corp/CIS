@@ -21,6 +21,8 @@ final class RhSettingsController extends Controller
         'BASE_HORAS_DIA'=>['label'=>'Horas base do dia','area'=>'jornada','type'=>'dec','range'=>[0.01,24],'default'=>'8','used'=>true],
         'BASE_DIAS_MES'=>['label'=>'Dias base do mês','area'=>'jornada','type'=>'int','range'=>[1,31],'default'=>'30','used'=>true],
         'HORAS_MES'=>['label'=>'Horas mensais de referência','area'=>'jornada','type'=>'dec','range'=>[1,744],'default'=>'240','used'=>false],
+        'FERIAS_MODO_AQUISICAO'=>['label'=>'Disponibilização dos dias de férias','area'=>'ferias','type'=>'enum',
+            'options'=>['mensal'=>'Apuramento mensal (por defeito)','anual'=>'Crédito no início do ano de serviço'],'default'=>'mensal','used'=>false],
         'DIAS_TRABALHADOS_MODO'=>['label'=>'Preenchimento dos dias trabalhados dos mensalistas','area'=>'jornada','type'=>'enum',
             'options'=>['confirmar'=>'Confirmar os dias manualmente','base_mensal'=>'Pré-preencher dias base nos períodos completos','dias_uteis'=>'Calcular dias úteis pelo calendário de feriados'],'used'=>true],
         // Remunerações e faltas
@@ -124,6 +126,9 @@ final class RhSettingsController extends Controller
         $value=trim($data['value']);
         $code=$data['code'];
         $def=self::CATALOGUE[$code];
+        if ($code==='FERIAS_MODO_AQUISICAO' && $data['scope']!=='global') {
+            throw ValidationException::withMessages(['scope'=>'A disponibilização de férias é uma definição geral.']);
+        }
         if ($def['type']==='enum') {
             if (!array_key_exists($value,$def['options'])) {
                 throw ValidationException::withMessages(['value'=>'Escolha uma das opções: '.implode(', ',array_values($def['options'])).'.']);
