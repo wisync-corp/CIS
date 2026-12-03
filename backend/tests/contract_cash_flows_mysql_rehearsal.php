@@ -1918,6 +1918,14 @@ ok($cp['employee']['code']==='001'&&$cp['profile']['department']==='Operações 
 ok(status(fn()=>$rhRecords->employee(req('/x',['branch_id'=>$mat]+$catalogueEmployee,$user)))===422,'rejeita um departamento de outro balcão');
 $next=data($rhRecords->employee(req('/x',['branch_id'=>$mat,'department_id'=>null]+$catalogueEmployee,$user)))['id'];
 ok(DB::table('cis_rh_employees')->where('id',$next)->value('code')==='002','sequência partilhada e departamento opcional');
+$staffDocument=data($rhReport->document(req('/x',['period'=>'2026-02','kind'=>'efectivo','company'=>'SEDE'],$user)));
+ok(count($staffDocument['tables'][6]['rows'])===1
+    && $staffDocument['tables'][6]['rows'][0][3]==='Operações de ensaio',
+    'quadro de pessoal filtra o balcão e apresenta o departamento do colaborador');
+$movementDocument=data($rhReport->document(req('/x',['period'=>'2026-02','kind'=>'movimentacao','company'=>'SEDE'],$user)));
+ok(count($movementDocument['tables'][1]['rows'])===12
+    && $movementDocument['tables'][1]['rows'][0]===['01/2026',1,0,1],
+    'movimentação anual agrupa admissões e saídas pelos doze meses');
 $changeProfile=array_diff_key($catalogueEmployee,array_flip(['branch_id','department_id','profile']))+['revision'=>1,'branch_id'=>$mat];
 $rhRecords->updateEmployee(req('/x',$changeProfile,$user),$ce);
 ok(status(fn()=>$rhRecords->updateEmployee(req('/x',$changeProfile,$user),$ce))===409
