@@ -1102,7 +1102,11 @@ td.cis-situation.done{color:var(--cis-accent-ink)}
 .cis-evidence footer{display:flex;align-items:center;gap:8px;margin-top:22px;padding-top:10px;border-top:1px solid #d0d5dd;color:#475467;font-size:calc(11px * var(--cis-fs))}
 @media print{
  @page{size:A4;margin:12mm}
- body.cis-printing-evidence>*:not(.cis-evidence-overlay){display:none!important}
+ body.cis-printing-evidence>*:not(.cis-evidence-overlay):not(:has(.cis-evidence-overlay)){display:none!important}
+/* Extracto aberto a partir de um <dialog> (Avisos): imprime só o extracto, neutralizando os contentores. */
+body.cis-printing-evidence *:has(.cis-evidence-overlay) *:not(.cis-evidence-overlay):not(.cis-evidence-overlay *):not(:has(.cis-evidence-overlay)){display:none!important}
+body.cis-printing-evidence *:has(.cis-evidence-overlay){position:static!important;display:block!important;padding:0!important;margin:0!important;border:0!important;box-shadow:none!important;background:none!important;overflow:visible!important;width:auto!important;max-width:none!important;height:auto!important;max-height:none!important;transform:none!important}
+body.cis-printing-evidence dialog:has(.cis-evidence-overlay)::backdrop{background:none}
  html:has(body.cis-printing-evidence),body.cis-printing-evidence{background:#fff!important}
  body.cis-printing-evidence .cis-evidence-overlay{position:static;background:none;padding:0;overflow:visible}
  body.cis-printing-evidence .cis-evidence-bar{display:none}
@@ -2381,8 +2385,8 @@ button.cis-black-strip:hover{border-color:#C9C2DA;box-shadow:0 4px 14px rgba(31,
 
 /* Avisos: enviar mensagem de WhatsApp ao mutuário */
 .cis-notice-actions{display:flex;align-items:center;gap:8px;justify-content:flex-end}
-.cis-notice-wa{display:inline-grid;place-items:center;width:36px;height:36px;border-radius:9px;border:1px solid #b7e4c7;background:#e9f9ef;color:#1a7f43;cursor:pointer;flex-shrink:0}
-.cis-notice-wa:hover{background:#25d366;border-color:#25d366;color:#fff}
+.cis-notice-info{display:inline-grid;place-items:center;width:36px;height:36px;border-radius:9px;border:1px solid #d9d2f2;background:#f4f1fd;color:#4b3a8c;cursor:pointer;flex-shrink:0}
+.cis-notice-info:hover{background:#3b2a7a;border-color:#3b2a7a;color:#fff}
 .cis-notice-dialog .cis-msg-overlay{position:fixed;inset:0;z-index:5}
 .cis-notice-actions .cis-client-edit{white-space:nowrap}
 .cis-notice-dialog{width:min(1100px,96vw)}
