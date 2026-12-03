@@ -74,3 +74,25 @@ def test_filters_and_empty(monkeypatch):
     assert not at.exception
     at2 = run(monkeypatch, {"contractos": [], "clientes": []})
     assert not at2.exception
+
+
+def test_financeiro_usa_desembolsos_do_mes(monkeypatch):
+    """Dezembro só com 1 contrato desembolsado: o cartão «Prestações» conta só as prestações desse contrato,
+    e não as prestações de contratos antigos que vencem no mês."""
+    today = date.today()
+    first = today.replace(day=1)
+    old = first - timedelta(days=60)
+    base = {"Estado do Contrato": "Em Progresso", "Prazo/Duração": "1 Meses", "M. Pagamento": "Mensal", "Intervalo": None,
+            "Nome do Cliente": "A", "Nº de Cliente": 1, "Valor Pago": 0, "Estado": "Pendente"}
+    rows = [{**base, "Ordem": i + 1, "Nr do Contracto": f"OLD-{i}", "Data de Inicio": old.isoformat(),
+             "Data de Cobrança": (first + timedelta(days=i % 20)).isoformat(), "Quantia Creditada": 1000,
+             "Valor a Pagar": 1100, "Valor de Juros": 100} for i in range(5)]
+    rows.append({**base, "Ordem": 99, "Nr do Contracto": "NEW-1", "Data de Inicio": first.isoformat(),
+                 "Data de Cobrança": (first + timedelta(days=30)).isoformat(), "Quantia Creditada": 15000,
+                 "Valor a Pagar": 16050, "Valor de Juros": 1050})
+    at = run(monkeypatch, {"contractos": rows, "clientes": []})
+    at.segmented_control(key="pagina").set_value("financeiro").run()
+    assert not at.exception
+    html = " ".join(str(h.proto) for h in at.get("html"))
+    assert "contratos desembolsados no período" in html
+    assert "1 contrato(s) · 0 pagas · 1 por pagar" in html, html[:3000]

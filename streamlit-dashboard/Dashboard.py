@@ -532,25 +532,31 @@ def growth(c: pd.DataFrame, per: Period) -> tuple[float | None, pd.DataFrame]:
 
 
 def page_financeiro(p: pd.DataFrame, c: pd.DataFrame, per: Period) -> None:
-    due, dprev = p[per.mask(p["Data de Cobrança"])], p[per.pmask(p["Data de Cobrança"])]
+    # O período é o dos DESEMBOLSOS: prestações dos contratos desembolsados no mês/ano (data de desembolso =
+    # primeira Data de Inicio do contrato), e não as prestações de contratos antigos que vencem no período.
+    ini = p["Nr do Contracto"].map(c.set_index("Nr do Contracto")["inicio"])
+    p = p.assign(desembolso=ini)
+    due, dprev = p[per.mask(ini)], p[per.pmask(ini)]
     paid, pend = due[due["pago"]], due[~due["pago"]]
     ppaid = dprev[dprev["pago"]]
+    ncont = due["Nr do Contracto"].nunique()
     tj = ratio(due["Valor de Juros"].sum(), due["capital"].sum())
     tj_prev = ratio(dprev["Valor de Juros"].sum(), dprev["capital"].sum()) if per.prev else None
     tc, gdf = growth(c, per)
     pv = per.prev is not None
 
-    section("Prestações do período", f"{per.label} · por data de vencimento")
+    section("Prestações do período", f"{per.label} · contratos desembolsados no período")
     kpi_row([
         kpi("Prestações", num(len(due)), "prestacoes", delta(len(due), len(dprev)) if pv else None,
-            f"{num(len(paid))} pagas · {num(len(pend))} por pagar", "hl"),
+            f"{num(ncont)} contrato(s) · {num(len(paid))} pagas · {num(len(pend))} por pagar", "hl"),
         kpi("Valor recebido", mzn_short(paid["Valor Pago"].sum()), "recebido", delta(paid["Valor Pago"].sum(), ppaid["Valor Pago"].sum()) if pv else None,
             mzn(paid["Valor Pago"].sum())),
         kpi("Por receber", mzn_short(pend["Valor a Pagar"].sum()), "relogio", note=f"{num(len(pend))} prestações", cls="alert" if pend["vencida"].any() else ""),
         kpi("Juros do período", mzn_short(due["Valor de Juros"].sum()), "juros", delta(due["Valor de Juros"].sum(), dprev["Valor de Juros"].sum()) if pv else None,
             f"Realizados: {mzn(paid['Valor de Juros'].sum())}"),
         kpi("Taxa de juro efectiva", pct(tj, 2), "juros", delta(tj, tj_prev, points=True) if pv else None, "Juros ÷ capital das prestações"),
-        kpi("Crescimento dos desembolsos", pct(tc), "cresce", note="Média mensal" if per.prev is None else per.prev_label.replace("vs", "Face a")),
+        kpi("Crescimento dos desembolsos", pct(tc), "cresce", note="Média mensal" if per.prev is None else
+            per.prev_label.replace("vs", "Face a") + (" · mês em curso" if per.start <= pd.Timestamp(datetime.now(TZ).date()) < per.end else "")),
     ])
 
     back = p[(~p["pago"]) & (p["Data de Cobrança"] < per.start)] if not per.todos else p.iloc[0:0]
@@ -563,17 +569,20 @@ def page_financeiro(p: pd.DataFrame, c: pd.DataFrame, per: Period) -> None:
             kpi("Juros", mzn_short(back["Valor de Juros"].sum()), "juros"),
         ])
 
-    section("Evolução financeira", per.label)
+    section("Evolução financeira", f"{per.label} · por data de desembolso")
     if due.empty and gdf.empty:
-        empty("Sem prestações com vencimento no período seleccionado.")
+        empty("Sem contratos desembolsados no período seleccionado.")
         return
     a, b = st.columns(2, gap="medium")
     with a:
-        s = series(due, "Data de Cobrança", "Valor de Juros", per)
+        if due.empty:
+            empty("Sem contratos desembolsados no período seleccionado.")
+        s = series(due, "desembolso", "Valor de Juros", per)
         fig = go.Figure(go.Scatter(x=s["rotulo"], y=s["v"], mode="lines+markers", line=dict(color=T["primary"], width=3),
                                    fill="tozeroy", fillcolor=rgba(T["primary"], .09), marker=dict(size=7),
                                    hovertemplate="%{x}<br><b>%{y:,.2f} MT</b><extra></extra>"))
-        chart(style(fig, "Juros (lucro) por vencimento"), "lucro")
+        if not due.empty:
+            chart(style(fig, "Juros (lucro) dos contratos desembolsados"), "lucro")
     with b:
         if gdf.empty or gdf["v"].isna().all():
             empty("Sem meses suficientes para calcular o crescimento.")
@@ -587,14 +596,14 @@ def page_financeiro(p: pd.DataFrame, c: pd.DataFrame, per: Period) -> None:
             fig.update_yaxes(zeroline=True, zerolinecolor=T["border"])
             chart(fig, "crescimento")
     if not due.empty:
-        r = series(paid, "Data de Cobrança", "Valor Pago", per).rename(columns={"v": "Recebido"})
-        q = series(pend, "Data de Cobrança", "Valor a Pagar", per).rename(columns={"v": "Por receber"})
+        r = series(paid, "desembolso", "Valor Pago", per).rename(columns={"v": "Recebido"})
+        q = series(pend, "desembolso", "Valor a Pagar", per).rename(columns={"v": "Por receber"})
         rq = r.merge(q, on=["t", "rotulo"], how="outer").fillna(0).sort_values("t")
         fig = go.Figure([go.Bar(name="Recebido", x=rq["rotulo"], y=rq["Recebido"], marker_color=T["accent"]),
                          go.Bar(name="Por receber", x=rq["rotulo"], y=rq["Por receber"], marker_color="#C9BFE3")])
         fig.update_layout(barmode="stack")
         fig.update_traces(hovertemplate="%{x}<br><b>%{y:,.2f} MT</b><extra>%{fullData.name}</extra>")
-        chart(style(fig, "Recebido e por receber (por vencimento)", legend=True), "recebimentos")
+        chart(style(fig, "Recebido e por receber (por data de desembolso)", legend=True), "recebimentos")
 
 
 # ---------------------------------------------------------------------------
@@ -676,7 +685,7 @@ with st.expander("Como são calculados os indicadores", icon=":material/info:"):
 - **Taxa de inadimplência**: prestações com vencimento no período pagas em atraso ou ainda em atraso ÷ prestações com vencimento no período.
 - **Carteira em curso / PAR**: prestações por pagar hoje; *em atraso* = por pagar com vencimento antes de hoje. PAR = valor vencido ÷ valor por receber.
 - **Novos mutuários**: o primeiro contrato do mutuário é deste período. **Retenção**: mutuários do período anterior que voltaram a pedir crédito. **Aquisição**: novos ÷ mutuários do período. Em «Todos», média mensal.
-- **Taxa de juro efectiva**: juros ÷ capital (valor a pagar − juros) das prestações com vencimento no período.
+- **Financeiro**: o período é o dos desembolsos — prestações, recebido, por receber, juros e taxa efectiva referem-se só aos contratos desembolsados no período (não às prestações de contratos antigos que vencem nele). *Atrasos acumulados* mostra à parte o que ficou por pagar de meses anteriores.\n- **Taxa de juro efectiva**: juros ÷ capital (valor a pagar − juros) das prestações dos contratos desembolsados no período.
 - **Crescimento**: variação do valor desembolsado face ao período anterior (em «Todos», média das variações mensais).
 - As variações (▲ ▼) comparam com o período anterior equivalente (mês ou ano). Verde = melhor, vermelho = pior.
 """)
