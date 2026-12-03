@@ -2386,3 +2386,4 @@ button.cis-black-strip:hover{border-color:#C9C2DA;box-shadow:0 4px 14px rgba(31,
 .cis-notice-dialog .cis-msg-overlay{position:fixed;inset:0;z-index:5}
 .cis-notice-actions .cis-client-edit{white-space:nowrap}
 .cis-notice-dialog{width:min(1100px,96vw)}
+.cis-collections-table .cis-var-note{display:block;font-size:11px;color:#b45309;font-weight:600;white-space:nowrap}

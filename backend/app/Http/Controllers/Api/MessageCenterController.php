@@ -155,7 +155,10 @@ final class MessageCenterController extends Controller
         $daysLate=$late->isNotEmpty()
             ?(int)\Carbon\CarbonImmutable::parse($due)->diffInDays(\Carbon\CarbonImmutable::parse($today)):0;
         $name=trim((string)($client?->{'Nome Completo'}??$ref->{'Nome do Cliente'}));
-        $owed=$open->sum(fn($r)=>(float)$r->{'Valor a Pagar'}+(float)($r->{'Valor de Multa'}??0));
+        // Juro variável em aberto: valor à data (taxa × dias desde o início), igual aos avisos, ao contrato e ao Extracto.
+        $dueOf=fn($r)=>in_array($r->Estado,self::OPEN,true)&&\App\Support\VariableInterest::isVariable($r)
+            ?\App\Support\VariableInterest::toDate($r,$today)['valor']:(float)$r->{'Valor a Pagar'};
+        $owed=$open->sum(fn($r)=>$dueOf($r)+(float)($r->{'Valor de Multa'}??0));
         return [
             'Nome Completo'=>$name,
             'Nome do Cliente'=>$name,
@@ -168,7 +171,7 @@ final class MessageCenterController extends Controller
             'Data de Inicio'=>self::date($rows->min('Data de Inicio')),
             'Data de Cobrança'=>self::date($due),
             'Data Final'=>self::date($rows->max('Data Final')),
-            'Valor a Pagar'=>self::money($ref->{'Valor a Pagar'}),
+            'Valor a Pagar'=>self::money($dueOf($ref)),
             'Dias'=>(string)($open->isNotEmpty()?(int)\Carbon\CarbonImmutable::parse($today)->diffInDays(\Carbon\CarbonImmutable::parse($due),false):(int)$ref->Dias),
             '-1*Dias'=>(string)(-1*($open->isNotEmpty()?(int)\Carbon\CarbonImmutable::parse($today)->diffInDays(\Carbon\CarbonImmutable::parse($due),false):(int)$ref->Dias)),
             'Valor em Dívida'=>self::money($owed),
@@ -190,6 +193,7 @@ final class MessageCenterController extends Controller
         return $db->table('Contractos')->selectRaw(implode(',',array_map(fn($c)=>'`'.$c.'`',[
             'Ordem','Nr do Contracto','Nome do Cliente','Nº de Cliente','Quantia Creditada','% de Juro','Data de Inicio',
             'Data de Cobrança','Data Final','Valor a Pagar','Valor de Multa','Dias','Estado',
+            'Tipo de Juro','Estratégia de Cálculo','Capital','Amortização',
         ])));
     }
 

@@ -1981,6 +1981,13 @@ $fv=collect(data((new \App\Http\Controllers\Api\ContractProfileController())->sh
 ok(($fv['valor_hoje']??null)==='36740.00' && ($fv['juros_hoje']??null)==='14740.00' && ($fv['dias_variavel']??null)===67 && (float)$fv['Valor a Pagar']===32780.0,
     'ficha: 22 000 + 14 740 (67 dias × 1%) = 36 740 hoje; valor gravado continua 32 780');
 
+echo "\n== Mensagem de juro variável usa o valor de hoje (como os avisos e o contrato)\n";
+$mk(['Nr do Contracto'=>'VAR-003','Tipo de Juro'=>'Variável','% de Juro'=>1,'Capital'=>15000,'Amortização'=>15000,'Quantia Creditada'=>15000,
+    'Valor de Juros'=>1050,'Valor a Pagar'=>16050,'Estado'=>'Pendente','Data de Inicio'=>now($tz)->subDays(27)->toDateString(),'Data de Cobrança'=>now($tz)->addDays(2)->toDateString()]);
+$mv=data((new \App\Http\Controllers\Api\MessageCenterController())->preview(req('/x',['contrato'=>'VAR-003','texto'=>'Valor a pagar: {Valor a Pagar} | Divida: {Valor em Dívida}'],$admin)));
+ok(str_contains($mv['mensagem'],'19 050,00') && !str_contains($mv['mensagem'],'16 050'),
+    'mensagem: 15 000 + 4 050 (27 dias × 1%) = 19 050, não o valor gravado 16 050 — '.$mv['mensagem']);
+
 } catch (\Throwable $e) {
     fwrite(STDERR,"ERRO NÃO ESPERADO: ".get_class($e).': '.$e->getMessage()."\n".$e->getTraceAsString()."\n");
     exit(2);
