@@ -12,7 +12,7 @@ flock -n 9 || { echo 'BLOQUEADO: instalação concorrente.' >&2; exit 1; }
 DB=(sudo -n docker compose --env-file deploy/.env -f deploy/mysql-only.yaml)
 APP=(sudo -n docker compose --env-file deploy/.env -f deploy/mysql-only.yaml -f deploy/compose.preview.yaml)
 sql(){ printf '%s\n' "$1" | timeout 60 "${DB[@]}" exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql -uroot --default-character-set=utf8mb4 --batch --skip-column-names "$MYSQL_DATABASE"'; }
-migs=(backend/database/migrations/2026_11_23_000210_cis_credit_proposals.php backend/database/migrations/2026_11_23_000230_cis_proposal_rules.php)
+migs=(backend/database/migrations/2026_11_23_000210_cis_credit_proposals.php backend/database/migrations/2026_11_23_000230_cis_proposal_rules.php backend/database/migrations/2026_12_07_100001_cis_credit_proposals_reforco.php)
 echo '=== CIS | INSTALAR PROPOSTAS DE CRÉDITO ==='
 [[ "$(sql 'SELECT DATABASE();')" == cis ]] || { echo 'BLOQUEADO: base inesperada.' >&2; exit 1; }
 "${APP[@]}" build api-preview

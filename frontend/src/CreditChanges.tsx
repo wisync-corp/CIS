@@ -1,11 +1,15 @@
 import {useEffect,useState} from 'react';
-import {ArrowUpRight,Archive,RotateCcw,ChevronRight,Undo2} from 'lucide-react';
+import {ArrowUpRight,Archive,RotateCcw,ChevronRight,Undo2,ClipboardCheck,FilePlus2} from 'lucide-react';
 import {useCan} from './perms';
 
 type Row=Record<string,string|number|null>;
 type Operation='reforco'|'abate'|'recuperacao'|'anular_abate';
 type Result={valor:string;capital?:string;juros?:string;prazo?:string;periodo_referencia?:number|null;origem_taxa?:'manual'|'tabela'|'prestacao';valor_a_pagar?:string;valor_pago?:string;saldo_em_aberto?:string;saldo_recuperavel?:string;saldo_apos_operacao?:string;vencimento?:string;taxa?:number;prestacoes?:number;dias_atraso?:number;dias_minimos?:number;antecipado?:boolean;notice:string};
 type Account={id:number;code:string;name:string;status:string};
+type RProposal={id:number;numero:string;estado:string;montante:number;montante_aprovado?:number|null;taxa_aprovada?:number|null;prestacao_ref:number|null;valida_ate?:string|null};
+type Reinforcements={exige:boolean;aprovadas:RProposal[];em_curso:RProposal[]};
+const ESTADOS:Record<string,string>={rascunho:'rascunho',submetida:'à espera de decisão',devolvida:'devolvida para correcção',aprovada:'aprovada'};
+const dmy=(s:unknown)=>String(s??'').slice(0,10).split('-').reverse().join('/');
 const api=import.meta.env.VITE_API_URL||'/api';
 const money=new Intl.NumberFormat('pt-MZ',{minimumFractionDigits:2,maximumFractionDigits:2});
 const today=()=>new Date(Date.now()+2*3600e3).toISOString().slice(0,10);
@@ -32,11 +36,21 @@ export default function CreditChanges({token,numero,installments,onChanged}:{tok
  const [success,setSuccess]=useState('');
  const [saving,setSaving]=useState(false);
  const [requestKey,setRequestKey]=useState('');
+ const [reinf,setReinf]=useState<Reinforcements|null>(null);
+ const [proposalId,setProposalId]=useState('');
+ const proposal=reinf?.aprovadas.find(p=>String(p.id)===proposalId)??null;
+ const needsProposal=operation==='reforco'&&(!reinf||reinf.exige);
+ const selectedRow=installments.find(row=>String(row.Ordem)===order);
+ // Prestação remanescente (após pagamento parcial) começa no vencimento anterior, que pode ser futuro: aí vale o início do contrato.
+ const contractStart=installments.map(r=>String(r['Data de Inicio']??'').slice(0,10)).filter(s=>/^\d{4}-\d{2}-\d{2}$/.test(s)).sort()[0]??'';
+ const rowStart=operation==='reforco'&&selectedRow?String(selectedRow['Data de Inicio']??'').slice(0,10):'';
+ const startDate=rowStart&&rowStart>today()?contractStart:rowStart;
+ const dateTooEarly=!!startDate&&/^\d{4}-\d{2}-\d{2}$/.test(startDate)&&date<startDate;
  const cash=operation==='reforco'||operation==='recuperacao';
  const endpoint=api+'/cis/contractos/'+encodeURIComponent(numero)+'/alteracao-credito';
  const normalAmount=amount.trim().replace(',','.');
- const canPreview=operation==='abate'||operation==='anular_abate'||(cash&&!!order&&/^\d+(?:\.\d{1,2})?$/.test(normalAmount)&&Number(normalAmount)>0);
- const payload=operation&&{operacao:operation,data:date,...(cash?{ordem:Number(order),valor:normalAmount}:{}),...(operation==='abate'&&early?{antecipado:true}:{}),...(operation==='reforco'&&rate!==null&&rate!==''?{taxa:Number(rate)}:{})};
+ const canPreview=operation==='abate'||operation==='anular_abate'||(cash&&!!order&&/^\d+(?:\.\d{1,2})?$/.test(normalAmount)&&Number(normalAmount)>0&&!dateTooEarly&&(!needsProposal||!!proposal));
+ const payload=operation&&{operacao:operation,data:date,...(cash?{ordem:Number(order),valor:normalAmount}:{}),...(operation==='abate'&&early?{antecipado:true}:{}),...(operation==='reforco'&&rate!==null&&rate!==''?{taxa:Number(rate)}:{}),...(operation==='reforco'&&proposal?{proposta_id:proposal.id}:{})};
  const headers={Authorization:'Bearer '+token,Accept:'application/json','Content-Type':'application/json'};
 
  useEffect(()=>{
@@ -46,6 +60,25 @@ export default function CreditChanges({token,numero,installments,onChanged}:{tok
    .then(r=>r.ok?r.json():null).then(data=>{if(!ctrl.signal.aborted)setAccounts(data?.accounts??[]);}).catch(()=>{});
   return()=>ctrl.abort();
  },[cash,token]);
+
+ useEffect(()=>{
+  if(operation!=='reforco'){setReinf(null);return;}
+  const ctrl=new AbortController();
+  fetch(api+'/cis/propostas/reforco?contrato='+encodeURIComponent(numero),{headers:{Authorization:'Bearer '+token,Accept:'application/json'},signal:ctrl.signal})
+   .then(r=>r.ok?r.json():null).then((d:Reinforcements|null)=>{if(ctrl.signal.aborted)return;setReinf(d??{exige:false,aprovadas:[],em_curso:[]});
+    if(d?.exige&&d.aprovadas.length===1)pickProposal(d.aprovadas[0]);}).catch(()=>{});
+  return()=>ctrl.abort();
+ // eslint-disable-next-line react-hooks/exhaustive-deps
+ },[operation,numero,token]);
+
+ function pickProposal(p:RProposal|null){
+  resetPreview();setProposalId(p?String(p.id):'');
+  if(p){setOrder(p.prestacao_ref!=null?String(p.prestacao_ref):'');setAmount(String(p.montante_aprovado??p.montante));setRate(p.taxa_aprovada!=null?String(Math.round(p.taxa_aprovada)):null);}
+ }
+ function newProposal(){
+  const first=installments[0]??{};
+  window.dispatchEvent(new CustomEvent('cis:proposta-reforco',{detail:{cliente:{id:Number(first['Nº de Cliente']),nome:String(first['Nome do Cliente']??'')},contrato:numero,ordem:order?Number(order):(fixed.length===1?Number(fixed[0].Ordem):null)}}));
+ }
 
  useEffect(()=>{
   if(!canPreview||!payload)return;
@@ -59,10 +92,10 @@ export default function CreditChanges({token,numero,installments,onChanged}:{tok
    }catch(e){if(!controller.signal.aborted)setError(e instanceof Error?e.message:'Não foi possível calcular a operação.');}
   },400);
   return()=>{window.clearTimeout(timer);controller.abort();};
- },[endpoint,token,operation,order,normalAmount,rate,canPreview,date,early]);
+ },[endpoint,token,operation,order,normalAmount,rate,canPreview,date,early,proposalId]);
 
  function resetPreview(){setPreview(null);setError('');setRequestKey('');}
- function choose(value:Operation){resetPreview();setOperation(value);setDate(today());setEarly(false);setOrder('');setAmount('');setRate(null);setReason('');setReference('');setAccount('');setSuccess('');}
+ function choose(value:Operation){resetPreview();setOperation(value);setDate(today());setEarly(false);setOrder('');setAmount('');setRate(null);setReason('');setReference('');setAccount('');setSuccess('');setProposalId('');}
 
  async function submit(){
   if(!preview||!payload||saving)return;
@@ -82,7 +115,7 @@ export default function CreditChanges({token,numero,installments,onChanged}:{tok
  const choices=operation==='recuperacao'?writtenOff:fixed;
  const actions=[
   {id:'reforco' as const,title:'Reforço de crédito',icon:ArrowUpRight,enabled:fixed.length>0,
-   detail:fixed.length?'Aumentar o capital, mantendo o vencimento e os pagamentos parciais já feitos.':open.length?'Requer uma prestação em aberto com juro fixo (não variável).':'Requer uma prestação em aberto.'},
+   detail:fixed.length?'Aumentar o capital a partir de uma proposta aprovada, mantendo o vencimento e os pagamentos parciais.':open.length?'Requer uma prestação em aberto com juro fixo (não variável).':'Requer uma prestação em aberto.'},
   {id:'abate' as const,title:'Abate de crédito',icon:Archive,enabled:open.length>0,
    detail:open.length?'Retirar o saldo da carteira activa e manter a possibilidade de recuperação.':'Não há prestações em aberto para abater.'},
   {id:'recuperacao' as const,title:'Recuperar saldo abatido',icon:RotateCcw,enabled:writtenOff.length>0,
@@ -101,14 +134,23 @@ export default function CreditChanges({token,numero,installments,onChanged}:{tok
   {success&&<p role="status">{success}</p>}
   {operation&&<fieldset className="cis-credit-change-form" disabled={saving}>
    <legend>{operation==='reforco'?'Reforço de crédito':operation==='abate'?'Abate do contrato':operation==='anular_abate'?'Anular o abate':'Recuperação de crédito abatido'}</legend>
-   <div className="cis-collections-fields">
-    {operation!=='anular_abate'&&<label>Data da operação<input type="date" value={date} max={today()} disabled={!can('contratos.data')} onChange={e=>{resetPreview();setDate(e.target.value||today());}}/>{!can('contratos.data')&&<small>Só com a data de hoje.</small>}</label>}
+   {needsProposal&&!reinf&&<p className="cis-msg-muted">A verificar as propostas de reforço…</p>}
+   {needsProposal&&reinf&&<div className="cis-reinf-proposal">
+    {reinf.aprovadas.length>0?<label><span><ClipboardCheck size={15}/> Proposta de reforço aprovada</span><select value={proposalId} onChange={e=>pickProposal(reinf.aprovadas.find(p=>String(p.id)===e.target.value)??null)}>
+      <option value="">Seleccione a proposta</option>
+      {reinf.aprovadas.map(p=><option key={p.id} value={p.id}>{p.numero} · {money.format(Number(p.montante_aprovado??p.montante))} MT · prestação {String(installments.find(r=>Number(r.Ordem)===p.prestacao_ref)?.['Nº da Parcela']??p.prestacao_ref)}{p.valida_ate?' · válida até '+dmy(p.valida_ate):''}</option>)}
+     </select><small>O montante, a prestação e a taxa aprovada vêm da proposta. Pode reforçar um valor menor, nunca maior.</small></label>
+    :<div className="cis-contract-notice"><ClipboardCheck size={17}/><span><strong>O reforço precisa de uma proposta aprovada.</strong> {reinf.em_curso.length?'Já existe: '+reinf.em_curso.map(p=>p.numero+' ('+(ESTADOS[p.estado]??p.estado)+')').join(', ')+'. Quando for aprovada, aparece aqui.':'Crie a proposta de reforço; depois de aprovada, regista o reforço aqui.'}</span></div>}
+    {can('propostas.criar')&&reinf.aprovadas.length===0&&<button type="button" className="cis-edit-action" onClick={newProposal}><FilePlus2 size={15}/> Criar proposta de reforço</button>}
+   </div>}
+   {(!needsProposal||proposal)&&<><div className="cis-collections-fields">
+    {operation!=='anular_abate'&&<label>Data da operação<input type="date" value={date} min={startDate||undefined} max={today()} disabled={!can('contratos.data')} onChange={e=>{resetPreview();setDate(e.target.value||today());}}/>{!can('contratos.data')?<small>Só com a data de hoje.</small>:startDate?<small className={dateTooEarly?'cis-field-error':undefined}>{startDate===rowStart?'A prestação '+String(selectedRow?.['Nº da Parcela']??'')+' começou em ':'O contrato começou em '}{dmy(startDate)}{dateTooEarly?': escolha esta data ou posterior.':'.'}</small>:null}</label>}
     {cash&&<>
-     <label>Prestação<select value={order} onChange={e=>{resetPreview();setOrder(e.target.value);setRate(null);}}><option value="">Seleccione</option>
+     <label>Prestação<select value={order} disabled={!!proposal} onChange={e=>{resetPreview();setOrder(e.target.value);setRate(null);}}><option value="">Seleccione</option>
       {choices.map(row=><option key={String(row.Ordem)} value={String(row.Ordem)}>Prestação {row['Nº da Parcela']}{operation==='reforco'&&Number(row['Valor Pago']||0)>0?' · já pago '+money.format(Number(row['Valor Pago']))+' MT':''}</option>)}
      </select></label>
-     <label>Montante (MT)<input inputMode="decimal" value={amount} onChange={e=>{resetPreview();setAmount(e.target.value);}}/></label>
-     {operation==='reforco'&&<label>Taxa de juro (%)<input type="number" min="0" max="100" step="1" value={rate??String(preview?.taxa??'')} placeholder="Calculada ao digitar" disabled={!order} onBlur={()=>{if(rate==='')setRate(null);}} onChange={e=>{resetPreview();setRate(e.target.value);}}/><small>Sugerida pela faixa do capital após o reforço e pelo prazo em vigor. Pode alterá-la antes de confirmar.</small></label>}
+     <label>Montante (MT)<input inputMode="decimal" value={amount} onChange={e=>{resetPreview();setAmount(e.target.value);}}/>{proposal&&<small>Aprovado: até {money.format(Number(proposal.montante_aprovado??proposal.montante))} MT.</small>}</label>
+     {operation==='reforco'&&<label>Taxa de juro (%)<input type="number" min="0" max="100" step="1" value={rate??String(preview?.taxa??'')} placeholder="Calculada ao digitar" disabled={!order||proposal?.taxa_aprovada!=null} onBlur={()=>{if(rate==='')setRate(null);}} onChange={e=>{resetPreview();setRate(e.target.value);}}/><small>Sugerida pela faixa do capital após o reforço e pelo prazo em vigor. Pode alterá-la antes de confirmar.</small></label>}
      <label>{operation==='reforco'?'Conta de origem':'Conta receptora'}<select value={account} onChange={e=>{setAccount(e.target.value);setRequestKey('');}}>
       <option value="">Seleccione uma conta activa</option>{accounts.filter(a=>a.status==='activa').map(a=><option value={a.id} key={a.id}>{a.code} · {a.name}</option>)}
      </select></label>
@@ -134,6 +176,13 @@ export default function CreditChanges({token,numero,installments,onChanged}:{tok
    </dl></div>}
    <button type="button" className="cis-collections-primary" disabled={saving||!preview||reason.trim().length<(operation==='abate'&&early?15:5)||(operation==='abate'&&!!preview?.antecipado&&!early)||(cash&&(!account||reference.trim().length<4))}
     onClick={()=>void submit()}>{saving?'A registar…':operation==='abate'?'Confirmar abate':operation==='reforco'?'Confirmar reforço':operation==='anular_abate'?'Anular o abate':'Registar recuperação'}</button>
+   {!saving&&(()=>{const miss=[
+     ...(cash&&!order?['a prestação']:[]),...(cash&&!(Number(normalAmount)>0)?['o montante']:[]),...(dateTooEarly?['uma data igual ou posterior ao início da prestação']:[]),
+     ...(cash&&!account?['a conta']:[]),...(cash&&reference.trim().length<4?['a referência (mín. 4 caracteres)']:[]),
+     ...(reason.trim().length<(operation==='abate'&&early?15:5)?['o motivo (mín. '+(operation==='abate'&&early?15:5)+' caracteres)']:[]),
+     ...(operation==='abate'&&!!preview?.antecipado&&!early?['confirmar o abate antecipado']:[])];
+    return miss.length?<small className="cis-credit-missing">Para confirmar, falta: {miss.join(', ')}.</small>:!preview&&!error?<small className="cis-credit-missing">A calcular a prévia…</small>:null;})()}
+  </>}
   </fieldset>}
  </section>;
 }

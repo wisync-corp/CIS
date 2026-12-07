@@ -52,6 +52,9 @@ def serve(payload: dict) -> str:
 
 
 def run(monkeypatch, payload):
+    # Os dados ficam em cache por sessão (não pelo endereço): limpar para cada conjunto de dados de teste.
+    import streamlit as st
+    st.cache_data.clear()
     monkeypatch.setenv("CIS_API_URL", serve(payload))
     at = AppTest.from_file(APP, default_timeout=60)
     at.run()

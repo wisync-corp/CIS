@@ -64,6 +64,28 @@ final class ProposalController extends Controller
         }
     }
 
+    /** Propostas de reforço instaladas: a partir daí, o reforço de crédito exige uma proposta aprovada. */
+    public static function reinforcementReady(): bool
+    {
+        try {
+            return self::ready() && Schema::hasColumn('cis_credit_proposals', 'tipo');
+        } catch (\Throwable) {
+            return false;
+        }
+    }
+
+    /** Prestação a reforçar: do mutuário, em aberto e com juro não variável. */
+    private static function reinforcementTarget(int $client, string $numero, int $ordem): object
+    {
+        $row = DB::connection('mysql_legacy')->table('Contractos')->whereIn('Nr do Contracto', \App\Services\ContractNumbering::aliases($numero))
+            ->where('Ordem', $ordem)->first();
+        abort_unless($row, 422, 'Prestação do contrato não encontrada.');
+        abort_unless((int) $row->{'Nº de Cliente'} === $client, 422, 'O contrato '.$numero.' não pertence a este mutuário.');
+        abort_unless(in_array($row->Estado, ['Pendente', 'Pagamento Atrasado'], true), 422, 'A prestação '.$row->{'Nº da Parcela'}.' não está em aberto.');
+        abort_if(str_starts_with(mb_strtolower(trim((string) $row->{'Tipo de Juro'})), 'vari'), 422, 'O reforço não se aplica a juro variável.');
+        return $row;
+    }
+
     private function needReady(): void
     {
         abort_unless(self::ready(), 503, 'Propostas de crédito ainda não activadas. Contacte o suporte técnico.');
@@ -155,6 +177,8 @@ final class ProposalController extends Controller
             'criado_por' => $names[$p->created_by] ?? null, 'criado_por_id' => (int) $p->created_by, 'criado_em' => $p->created_at, 'submetido_em' => $p->submitted_at,
             'agencia' => $p->branch_id ? Branches::label((int) $p->branch_id) : null,
             'avisado' => isset(self::NOTICES[$p->status]) ? (($p->avisado_estado ?? null) === $p->status) : null,
+            'tipo' => ($p->tipo ?? 'novo') ?: 'novo', 'contrato_ref' => $p->contrato_ref ?? null,
+            'prestacao_ref' => isset($p->prestacao_ref) ? (int) $p->prestacao_ref : null,
         ];
     }
 
@@ -183,6 +207,7 @@ final class ProposalController extends Controller
             'avisos_por_enviar' => Schema::hasColumn('cis_credit_proposals', 'avisado_estado')
                 ? $all->filter(fn ($p) => isset(self::NOTICES[$p->status]) && ($p->avisado_estado ?? null) !== $p->status)->count() : 0,
             'limites_agencia' => self::branchLimits(self::proposalBranch($u)),
+            'reforco' => self::reinforcementReady(),
         ])->header('Cache-Control', 'no-store, private');
     }
 
@@ -207,6 +232,14 @@ final class ProposalController extends Controller
             'provisao_aceite'=>$accepted ? json_decode((string)$accepted->notas,true) : null,
             'limites_agencia' => self::branchLimits($p->branch_id ? (int) $p->branch_id : null),
             'aviso' => self::notice($p),
+            'reforco_prestacao' => (($p->tipo ?? 'novo') === 'reforco' && $p->contrato_ref) ? (function () use ($p) {
+                try {
+                    $row = DB::connection('mysql_legacy')->table('Contractos')->where('Nr do Contracto', $p->contrato_ref)->where('Ordem', (int) $p->prestacao_ref)
+                        ->first(['Nº da Parcela', 'Capital', 'Valor a Pagar', 'Data de Cobrança', 'Estado']);
+                } catch (\Throwable) { $row = null; }
+                return $row ? ['parcela' => (string) $row->{'Nº da Parcela'}, 'capital' => (string) $row->Capital, 'valor_a_pagar' => (string) $row->{'Valor a Pagar'},
+                    'vencimento' => substr((string) $row->{'Data de Cobrança'}, 0, 10), 'estado' => $row->Estado] : null;
+            })() : null,
             'verificacao' => \App\Support\CreditDossier::checklist($p),
             'historico_mutuario' => $history,
             'analise_actual' => $live,
@@ -217,7 +250,8 @@ final class ProposalController extends Controller
                 'submeter' => $mine && in_array($p->status, ['rascunho', 'devolvida'], true) && Permissions::can($u, 'propostas.criar'),
                 'cancelar' => $mine && in_array($p->status, ['rascunho', 'submetida', 'devolvida', 'aprovada'], true),
                 'decidir' => $p->status === 'submetida' && $decide, 'motivo_nao_decidir' => $p->status === 'submetida' && !$decide ? $why : null,
-                'abrir_contrato' => $p->status === 'aprovada' && Permissions::can($u, 'contratos.abrir'),
+                'abrir_contrato' => $p->status === 'aprovada' && ($p->tipo ?? 'novo') !== 'reforco' && Permissions::can($u, 'contratos.abrir'),
+                'reforcar' => $p->status === 'aprovada' && ($p->tipo ?? 'novo') === 'reforco' && Permissions::can($u, 'contratos.alterar'),
                 'nao_levantada' => $p->status === 'aprovada' && ($mine || Permissions::can($u, 'propostas.aprovar', 'contratos.abrir')),
             ],
         ])->header('Cache-Control', 'no-store, private');
@@ -226,6 +260,15 @@ final class ProposalController extends Controller
     private function rules(Request $r): array
     {
         if (is_string($r->input('taxa'))) $r->merge(['taxa' => str_replace(',', '.', trim($r->input('taxa'))) ?: null]);
+        // Reforço: as condições são as da prestação a reforçar (uma parcela, juro fixo); pede-se o montante e a análise.
+        $reinforcement = null;
+        if (self::reinforcementReady() && $r->input('tipo') === 'reforco') {
+            $x = $r->validate(['client_id' => ['required', 'integer', 'min:1'], 'contrato_ref' => ['required', 'string', 'max:50'], 'prestacao_ref' => ['required', 'integer', 'min:1']]);
+            $row = self::reinforcementTarget((int) $x['client_id'], $x['contrato_ref'], (int) $x['prestacao_ref']);
+            $reinforcement = ['tipo' => 'reforco', 'contrato_ref' => (string) $row->{'Nr do Contracto'}, 'prestacao_ref' => (int) $row->Ordem];
+            $r->merge(['tipo_juro' => 'Fixo', 'estrategia' => ContractCalculationStrategy::FIXED_AMORTIZATION, 'periodo_dias' => 30, 'prazo' => '1 Mês',
+                'modalidade' => 'Uma Parcela', 'taxa' => $r->input('taxa') ?: (is_numeric($row->{'% de Juro'}) && (float) $row->{'% de Juro'} > 0 ? (float) $row->{'% de Juro'} : null)]);
+        }
         $d = $r->validate([
             'client_id' => ['required', 'integer', 'min:1'],
             'montante' => ['required', 'integer', 'min:1', 'max:16777216'],
@@ -247,6 +290,7 @@ final class ProposalController extends Controller
         abort_unless(in_array($d['estrategia'], ContractCalculationStrategy::OPTIONS, true) && ContractCalculationStrategy::compatible($d['tipo_juro'], $d['estrategia']), 422,
             'O sistema de amortização não é compatível com o tipo de juro.');
         if ($d['tipo_juro'] !== 'Fixo') abort_if(empty($d['taxa']), 422, 'Indique a taxa de juro.');
+        if (self::reinforcementReady()) $d += $reinforcement ?? ['tipo' => 'novo', 'contrato_ref' => null, 'prestacao_ref' => null];
         $d['despesas_mensais'] ??= 0; $d['outras_dividas_mensais'] ??= 0;
         $d['taxa'] = $d['taxa'] ?? null;
         if (!\Illuminate\Support\Facades\Schema::hasColumn('cis_credit_proposals', 'finalidade_categoria')) unset($d['finalidade_categoria']);
@@ -492,7 +536,9 @@ final class ProposalController extends Controller
         Permissions::require($r->user(), 'contratos.abrir');
         if (!self::ready()) return response()->json(['instalado' => false, 'data' => []]);
         self::expire();
-        $rows = $this->scoped($r)->where('status', 'aprovada')->orderBy('valida_ate')->get();
+        $q = $this->scoped($r)->where('status', 'aprovada');
+        if (self::reinforcementReady()) $q->where(fn ($w) => $w->whereNull('tipo')->orWhere('tipo', '<>', 'reforco'));
+        $rows = $q->orderBy('valida_ate')->get();
         $names = self::names($rows->pluck('created_by')->merge($rows->pluck('decided_by'))->all());
         return response()->json(['instalado' => true, 'data' => $rows->map(fn ($p) => self::out($p, $names))->values()->all()])
             ->header('Cache-Control', 'no-store, private');
@@ -510,6 +556,7 @@ final class ProposalController extends Controller
         abort_unless($p, 422, 'Proposta inexistente.');
         $branch = Branches::userBranch($user);
         abort_if($branch !== null && $p->branch_id !== null && (int) $p->branch_id !== $branch, 403, 'A proposta pertence a outra agência.');
+        abort_if(($p->tipo ?? 'novo') === 'reforco', 422, 'A proposta '.$p->numero.' é de reforço: use-a em Alterações de crédito › Reforço, no contrato '.($p->contrato_ref ?? '').'.');
         abort_unless($p->status === 'aprovada', 422, 'A proposta '.$p->numero.' não está aprovada (estado: '.$p->status.').');
         abort_if($p->valida_ate && $p->valida_ate < now('Africa/Maputo')->toDateString(), 422, 'A aprovação da proposta '.$p->numero.' expirou.');
         abort_unless((int) $p->client_id === (int) $d['cliente_id'], 422, 'O mutuário não corresponde ao da proposta '.$p->numero.'.');
@@ -522,6 +569,69 @@ final class ProposalController extends Controller
             abort_unless(abs((float) $d['taxa_informada'] - (float) $p->taxa_aprovada) < 0.00001, 422, 'A taxa tem de ser a aprovada na proposta ('.(float) $p->taxa_aprovada.'%).');
         }
         return $p;
+    }
+
+    /**
+     * Regras do reforço a partir de uma proposta: de reforço, aprovada, válida, do mesmo contrato e prestação,
+     * e montante ≤ aprovado. Num pedido repetido (mesma chave) a proposta já foi consumida: só confirma o contrato.
+     */
+    public static function checkForReinforcement(int $id, string $numero, int $ordem, int $cents, ?object $user, bool $repeat = false): object
+    {
+        $p = DB::table('cis_credit_proposals')->where('id', $id)->first();
+        abort_unless($p && ($p->tipo ?? 'novo') === 'reforco', 422, 'Seleccione uma proposta de reforço aprovada.');
+        $branch = Branches::userBranch($user);
+        abort_if($branch !== null && $p->branch_id !== null && (int) $p->branch_id !== $branch, 403, 'A proposta pertence a outra agência.');
+        abort_unless(in_array((string) $p->contrato_ref, \App\Services\ContractNumbering::aliases($numero), true), 422,
+            'A proposta '.$p->numero.' é para o contrato '.($p->contrato_ref ?? '').'.');
+        if ($repeat) return $p;
+        abort_unless($p->status === 'aprovada', 422, 'A proposta '.$p->numero.' não está aprovada (estado: '.$p->status.').');
+        abort_if($p->valida_ate && $p->valida_ate < now('Africa/Maputo')->toDateString(), 422, 'A aprovação da proposta '.$p->numero.' expirou.');
+        abort_unless((int) $p->prestacao_ref === $ordem, 422, 'A proposta '.$p->numero.' é para outra prestação deste contrato.');
+        abort_if($cents > (int) $p->montante_aprovado * 100, 422, 'O reforço não pode exceder o aprovado na proposta ('.number_format((int) $p->montante_aprovado, 0, ',', ' ').' MT).');
+        return $p;
+    }
+
+    public static function linkReinforcement(int $id, string $contract, string $amount, int $user): void
+    {
+        DB::table('cis_credit_proposals')->where('id', $id)->update(['status' => 'desembolsada', 'contract_number' => $contract, 'updated_at' => now()]);
+        self::event($id, 'desembolsada', 'aprovada', 'desembolsada', 'Reforço de '.$amount.' MT registado no contrato '.$contract.'.', $user);
+    }
+
+    /** Propostas de reforço de um contrato (formulário do reforço): aprovadas e em curso. */
+    public function reinforcements(Request $r)
+    {
+        Permissions::require($r->user(), 'contratos.alterar');
+        $numero = (string) $r->validate(['contrato' => ['required', 'string', 'max:50']])['contrato'];
+        if (!self::reinforcementReady()) return response()->json(['exige' => false, 'aprovadas' => [], 'em_curso' => []]);
+        self::expire();
+        $rows = DB::table('cis_credit_proposals')->where('tipo', 'reforco')->whereIn('contrato_ref', \App\Services\ContractNumbering::aliases($numero))
+            ->whereIn('status', ['rascunho', 'submetida', 'devolvida', 'aprovada'])->orderByDesc('id')->get();
+        $names = self::names($rows->pluck('created_by')->merge($rows->pluck('decided_by'))->all());
+        return response()->json([
+            'exige' => true,
+            'aprovadas' => $rows->where('status', 'aprovada')->map(fn ($p) => self::out($p, $names))->values()->all(),
+            'em_curso' => $rows->where('status', '<>', 'aprovada')->map(fn ($p) => ['id' => (int) $p->id, 'numero' => $p->numero, 'estado' => $p->status,
+                'montante' => (int) $p->montante, 'prestacao_ref' => (int) $p->prestacao_ref])->values()->all(),
+        ])->header('Cache-Control', 'no-store, private');
+    }
+
+    /** Contratos do mutuário com prestações que podem ser reforçadas (formulário da proposta de reforço). */
+    public function reinforcementContracts(Request $r)
+    {
+        Permissions::require($r->user(), ['propostas.criar', 'propostas.aprovar']);
+        $client = (int) $r->validate(['client_id' => ['required', 'integer', 'min:1']])['client_id'];
+        Portfolio::requireClient($r->user(), $client);
+        $rows = DB::connection('mysql_legacy')->table('Contractos')->where('Nº de Cliente', $client)
+            ->whereIn('Estado', ['Pendente', 'Pagamento Atrasado'])->orderBy('Nr do Contracto')->orderBy('Ordem')
+            ->get(['Nr do Contracto', 'Ordem', 'Nº da Parcela', 'Tipo de Juro', 'Capital', 'Valor a Pagar', 'Data de Cobrança', 'Estado']);
+        $out = [];
+        foreach ($rows as $row) {
+            if (str_starts_with(mb_strtolower(trim((string) $row->{'Tipo de Juro'})), 'vari')) continue;
+            $out[(string) $row->{'Nr do Contracto'}][] = ['ordem' => (int) $row->Ordem, 'parcela' => (string) $row->{'Nº da Parcela'}, 'capital' => (string) $row->Capital,
+                'valor_a_pagar' => (string) $row->{'Valor a Pagar'}, 'vencimento' => substr((string) $row->{'Data de Cobrança'}, 0, 10), 'estado' => $row->Estado];
+        }
+        return response()->json(['instalado' => self::reinforcementReady(),
+            'data' => collect($out)->map(fn ($p, $n) => ['contrato' => $n, 'prestacoes' => $p])->values()->all()])->header('Cache-Control', 'no-store, private');
     }
 
     /** Reserva a proposta para o desembolso (evita dois contratos com a mesma proposta). */

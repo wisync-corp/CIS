@@ -981,6 +981,7 @@ final class ContractCollectionController extends Controller
             'conta_id' => ['nullable','integer','min:1'],
             'motivo' => ['nullable','string','max:180'],
             'referencia' => ['nullable','string','max:60'],
+            'proposta_id' => ['nullable','integer','min:1'],
         ]);
         $operation = $d['operacao'];
         $commit = (bool) ($d['confirmar'] ?? false);
@@ -1007,8 +1008,27 @@ final class ContractCollectionController extends Controller
         $db = DB::connection('mysql_contract_writer');
         $key = 'contract:credit:'.$operation.':'.strtolower($d['idempotency_key'] ?? '');
         $user = $request->user();
+        // Reforço: só a partir de uma proposta de reforço aprovada (quando as propostas de reforço estão instaladas).
+        $proposal = null;
+        $reserved = false;
+        if ($operation === 'reforco' && ProposalController::reinforcementReady()) {
+            if ($commit) {
+                abort_if(empty($d['proposta_id']), 422, 'O reforço precisa de uma proposta de reforço aprovada. Crie-a em Propostas › Nova proposta › Reforço de crédito.');
+                $repeat = $db->table('cis_contractos_historico')->where('operation_key',$key)->exists();
+                $proposal = ProposalController::checkForReinforcement((int) $d['proposta_id'], $numero, (int) $d['ordem'], $amount, $user, $repeat);
+                if (!$repeat) { ProposalController::reserve((int) $proposal->id); $reserved = true; }
+            } elseif (!empty($d['proposta_id'])) {
+                $proposal = ProposalController::checkForReinforcement((int) $d['proposta_id'], $numero, (int) $d['ordem'], $amount, $user);
+            }
+            if ($proposal && $proposal->taxa_aprovada !== null) {
+                $approvedRate = (int) round((float) $proposal->taxa_aprovada);
+                if ($reserved) abort_if(isset($d['taxa']) && (int) $d['taxa'] !== $approvedRate, 422, 'A taxa tem de ser a aprovada na proposta ('.$approvedRate.'%).');
+                $d['taxa'] = $approvedRate;
+            }
+        }
 
-        return response()->json($db->transaction(function () use ($db,$numero,$d,$operation,$commit,$cash,$amount,$date,$reason,$reference,$key,$user) {
+        try {
+        $result = $db->transaction(function () use ($db,$numero,$d,$operation,$commit,$cash,$amount,$date,$reason,$reference,$key,$user,$proposal,$today) {
             $account = null;
             if ($commit && $cash) {
                 [$account] = CashAccountLedger::lockActive($db, (int) $d['conta_id']);
@@ -1117,7 +1137,12 @@ final class ContractCollectionController extends Controller
                 $this->opBase($db,$row);
                 // Qualquer juro que não seja variável é tratado como fixo (contratos antigos usam «Fixa», «Juro fixo» ou deixam vazio).
                 abort_if(str_starts_with(mb_strtolower(trim((string)$row->{'Tipo de Juro'})),'vari'),409,'O reforço directo não se aplica a juro variável.');
-                abort_if($date < substr((string)$row->{'Data de Inicio'},0,10),422,'A data do reforço não pode ser anterior ao início da prestação.');
+                // Prestação remanescente (pagamento parcial): começa no vencimento anterior, que pode ainda ser futuro.
+                // Nesse caso o limite é o início do contrato, não uma data que ainda não chegou.
+                $start = substr((string)$row->{'Data de Inicio'},0,10);
+                if ($start > $today) $start = (string) $rows->map(fn ($r) => substr((string)$r->{'Data de Inicio'},0,10))->filter(fn ($s) => preg_match('/^\d{4}-\d{2}-\d{2}$/',$s))->min();
+                abort_if($date < $start,422,'A prestação '.$row->{'Nº da Parcela'}.' começou em '.implode('/',array_reverse(explode('-',$start)))
+                    .': a data do reforço tem de ser igual ou posterior.');
                 // Pagamentos parciais já registados mantêm-se: a prestação continua em aberto e elegível.
                 $paid = $this->partialPaid($db,$row);
                 abort_unless($amount % 100 === 0,422,'O reforço de capital deve ser em meticais inteiros.');
@@ -1189,12 +1214,21 @@ final class ContractCollectionController extends Controller
                     'contract_number'=>$numero,'installment_ordem'=>$order,'installment_number'=>$row->{'Nº da Parcela'},
                     'operation'=>$isOutgoing?'reforco_credito':'recuperacao_credito','before'=>$row,'after'=>$line->first(),
                     'extracto_nr'=>$nr,'account_id'=>$account->id,'amount'=>CashAccountLedger::amount($amount),
-                    'evidence_reference'=>$reference,'reason'=>$reason,'operation_key'=>$key,'performed_by'=>$user->id,
+                    'evidence_reference'=>$reference,'reason'=>mb_substr($reason.($proposal?' | Proposta '.$proposal->numero:''),0,255),'operation_key'=>$key,'performed_by'=>$user->id,
                 ]);
             }
-            return $details+['registado'=>$commit,'valor'=>CashAccountLedger::amount($amount),
+            return $details+['registado'=>$commit,'valor'=>CashAccountLedger::amount($amount),'proposta'=>$proposal?->numero,
                 'notice'=>$commit?'Operação registada no Extracto e no histórico.':'Prévia da operação.'];
-        },3))->header('Cache-Control','no-store, private');
+        },3);
+        } catch (\Throwable $e) {
+            if ($reserved) ProposalController::release((int) $proposal->id);
+            throw $e;
+        }
+        if ($reserved) {
+            if (!empty($result['registado']) && empty($result['repetido'])) ProposalController::linkReinforcement((int) $proposal->id, $numero, CashAccountLedger::amount($amount), (int) $user->id);
+            else ProposalController::release((int) $proposal->id);
+        }
+        return response()->json($result)->header('Cache-Control','no-store, private');
     }
 
     /** Histórico imutável da prestação/contrato (leitura). */
