@@ -2071,6 +2071,10 @@ $rp=data($PCr->store(req('/x',['tipo'=>'reforco','client_id'=>7,'contrato_ref'=>
     'rendimento_mensal'=>5000,'despesas_mensais'=>1000,'outras_dividas_mensais'=>0],$admin)));
 ok($rp['tipo']==='reforco' && $rp['contrato_ref']==='PR-001' && $rp['prestacao_ref']===$prOrd && $rp['modalidade']==='Uma Parcela','proposta de reforço criada com o contrato e a prestação');
 $rp=data($PCr->submit(req('/x',[],$admin),$rp['id']));
+// Dossier: BI do mutuário e sem exigência de fiador/cobertura para este montante (as regras do dossier têm testes próprios).
+$DC->upload($upReq(['client_id'=>7,'tipo'=>'bi','descricao'=>'BI reforço'],'BI reforco.pdf',$pdf,$admin));
+foreach (['fiador_a_partir_de'=>'1000000','cobertura_garantias_pct'=>'0'] as $kS=>$vS) $db->table('cis_company_settings')->updateOrInsert(['chave'=>$kS],['valor'=>$vS,'updated_at'=>now(),'created_at'=>now()]);
+\App\Support\CompanySettings::forget();
 $rp=data($PCr->decide(req('/x',['decisao'=>'aprovar','montante_aprovado'=>250]+$ackRisk($rp['id'],$admin),$admin),$rp['id']));
 ok($rp['estado']==='aprovada' && $rp['pode']['reforcar']===true && $rp['pode']['abrir_contrato']===false,'aprovada: serve para reforçar, não para abrir contrato');
 ok(!collect(data($PCr->approved(req('/x',[],$admin)))['data'])->pluck('id')->contains($rp['id']),'a proposta de reforço não aparece para abrir contratos');
