@@ -9,7 +9,7 @@ const API=import.meta.env.VITE_API_URL||'/api';
 type Analysis={taxa:number|null;prestacoes:number|null;prestacao:string|null;total_a_pagar:string|null;juros_totais:string|null;encargo_mensal:string|null;rendimento_disponivel:string;taxa_esforco:number|null;taxa_esforco_max:number;alertas:string[];recomendacao:string};
 type History={contratos:number;contratos_activos:number;contratos_em_atraso:number;contratos_abatidos:number;max_dias_atraso:number;capital_em_divida:string;prestacoes_pagas:number;pagas_em_atraso:number;score:number|null;classificacao:string;score_minimo:number};
 export type Proposal={finalidade_categoria?:string|null;encargos?:{taxa_operacao:string;valor_entregue:string};id:number;numero:string;estado:string;mutuario:{id:number;nome:string};montante:number;montante_aprovado:number|null;tipo_juro:string;estrategia:string;periodo_dias:number;prazo:string;modalidade:string;taxa:number|null;taxa_aprovada:number|null;finalidade:string;actividade:string|null;rendimento_mensal:string;despesas_mensais:string;outras_dividas_mensais:string;garantias:string|null;observacoes:string|null;analise:{calculo:Analysis;historico:History}|null;decisao_notas:string|null;decidido_por:string|null;decidido_em:string|null;valida_ate:string|null;contrato:string|null;criado_por:string|null;criado_em:string;submetido_em:string|null;agencia:string|null;avisado:boolean|null;tipo?:'novo'|'reforco';contrato_ref?:string|null;prestacao_ref?:number|null};
-export type ReinforcementPreset={cliente:{id:number;nome:string};contrato:string;ordem:number|null;key:number};
+export type ReinforcementPreset={cliente:{id:number;nome:string}|null;contrato:string;ordem:number|null;key:number};
 type RContract={contrato:string;prestacoes:{ordem:number;parcela:string;capital:string;valor_a_pagar:string;vencimento:string;estado:string}[]};
 type Limits={credito_minimo:number|null;credito_maximo:number|null;taxa_minima:number|null;taxa_maxima:number|null};
 type Notice={estado:string;modelo:string;mensagem:string;contacto:string|null;telefone:string|null;enviado:boolean;enviado_em:string|null};
@@ -126,7 +126,14 @@ function AnalysisView({a,h}:{a:Analysis|null;h:History|null}){
 function ProposalForm({token,initial,preset,reinforcement,onCancel,onSaved}:{token:string;initial:Proposal|null;preset?:ReinforcementPreset|null;reinforcement?:boolean;onCancel:()=>void;onSaved:(id:number)=>void}){
  const api=useApi(token);
  const enc=useCreditCharges(token);
- const [client,setClient]=useState<{id:number;nome:string}|null>(initial?initial.mutuario:preset?preset.cliente:null);
+ const [client,setClient]=useState<{id:number;nome:string}|null>(initial?initial.mutuario:preset?.cliente??null);
+ // Vindo do contrato sem mutuário identificado: o mutuário é o do contrato.
+ useEffect(()=>{if(initial||!preset||client)return;let live=true;
+  api<{cliente:{id:number;nome:string|null}}>('/cis/propostas/reforco/contratos?contrato='+encodeURIComponent(preset.contrato))
+   .then(r=>{if(live&&r.cliente?.id)setClient({id:r.cliente.id,nome:r.cliente.nome??''});}).catch(()=>{});
+  return()=>{live=false;};
+ // eslint-disable-next-line react-hooks/exhaustive-deps
+ },[]);
  // Reforço de crédito: proposta para aumentar o capital de uma prestação em aberto de um contrato do mutuário.
  const [kind,setKind]=useState<'novo'|'reforco'>(initial?.tipo==='reforco'||preset?'reforco':'novo');
  const [ref,setRef]=useState<{contrato:string;ordem:string}>({contrato:initial?.contrato_ref??preset?.contrato??'',ordem:initial?.prestacao_ref!=null?String(initial.prestacao_ref):preset?.ordem!=null?String(preset.ordem):''});
@@ -144,10 +151,13 @@ function ProposalForm({token,initial,preset,reinforcement,onCancel,onSaved}:{tok
   if(k==='tipo_juro'){n.estrategia=STRATS[val][0];if(val==='Variável')n.modalidade='Uma Parcela';if(val==='Composto')n.modalidade='Mensal';}
   if(k==='periodo_dias'&&!termsFor(val).includes(n.prazo))n.prazo=termsFor(val)[0];
   if((k==='prazo'||k==='periodo_dias')&&!modesFor(n.prazo).includes(n.modalidade))n.modalidade=modesFor(n.prazo)[0];return n;});
- const body=useMemo(()=>({...(kind==='reforco'?{tipo:'reforco',contrato_ref:ref.contrato,prestacao_ref:Number(ref.ordem)||null}:{tipo:'novo'}),client_id:client?.id,montante:Number(v.montante),tipo_juro:v.tipo_juro,estrategia:v.estrategia,periodo_dias:Number(v.periodo_dias),prazo:v.prazo,modalidade:v.modalidade,
-  taxa:kind==='reforco'?(v.taxa||null):v.tipo_juro==='Fixo'?null:(v.taxa||null),finalidade:v.finalidade,finalidade_categoria:v.finalidade_categoria||null,actividade:v.actividade||null,rendimento_mensal:Number(v.rendimento_mensal||0),despesas_mensais:Number(v.despesas_mensais||0),
+ const body=useMemo(()=>kind==='reforco'
+  // Reforço: as condições, a finalidade e a situação financeira vêm do contrato em vigor.
+  ?{tipo:'reforco',contrato_ref:ref.contrato,prestacao_ref:Number(ref.ordem)||null,client_id:client?.id,montante:Number(v.montante),taxa:v.taxa||null,observacoes:v.observacoes||null}
+  :({tipo:'novo',client_id:client?.id,montante:Number(v.montante),tipo_juro:v.tipo_juro,estrategia:v.estrategia,periodo_dias:Number(v.periodo_dias),prazo:v.prazo,modalidade:v.modalidade,
+  taxa:v.tipo_juro==='Fixo'?null:(v.taxa||null),finalidade:v.finalidade,finalidade_categoria:v.finalidade_categoria||null,actividade:v.actividade||null,rendimento_mensal:Number(v.rendimento_mensal||0),despesas_mensais:Number(v.despesas_mensais||0),
   outras_dividas_mensais:Number(v.outras_dividas_mensais||0),garantias:v.garantias||null,observacoes:v.observacoes||null}),[client,v,kind,ref]);
- useEffect(()=>{if(!client||!(Number(v.montante)>0)||v.finalidade.trim().length<3||v.rendimento_mensal===''||(kind==='reforco'&&(!ref.contrato||!ref.ordem))){setAn(null);return;}
+ useEffect(()=>{if(!client||!(Number(v.montante)>0)||(kind==='reforco'?(!ref.contrato||!ref.ordem):(v.finalidade.trim().length<3||v.rendimento_mensal===''))){setAn(null);return;}
   const t=window.setTimeout(()=>{api<{analise:Analysis;historico_mutuario:History;limites_agencia?:Limits}>('/cis/propostas/analise','POST',body).then(setAn).catch(e=>{setAn(null);setError((e as Error).message);});},400);
   return()=>window.clearTimeout(t);},[api,body,client,v.montante,v.finalidade,v.rendimento_mensal,kind,ref]);
  async function save(e:FormEvent,submit:boolean){e.preventDefault();if(!client){setError('Seleccione o mutuário.');return;}
@@ -182,18 +192,21 @@ function ProposalForm({token,initial,preset,reinforcement,onCancel,onSaved}:{tok
     <label className="cis-profile-field"><span>Periodicidade</span><select value={v.modalidade} onChange={e=>set('modalidade',e.target.value)}>{modesFor(v.prazo).map(o=><option key={o}>{o}</option>)}</select></label>
     {v.tipo_juro!=='Fixo'&&F('taxa','Taxa de juro (%)',{type:'number',min:1,max:100,step:1,required:true})}</>}
     {an&&limitsText(an.limites_agencia)&&<p className="cis-prop-limits cis-prop-wide"><AlertCircle size={14}/> Limites da agência: {limitsText(an.limites_agencia)}.</p>}
-    <label className="cis-profile-field"><span>Categoria da finalidade</span><select required value={v.finalidade_categoria} onChange={e=>set('finalidade_categoria',e.target.value)}><option value="">Seleccione</option>{(enc?.finalidades??[]).map(o=><option key={o}>{o}</option>)}</select></label>
-    {F('finalidade','Finalidade (detalhe)',{required:true,minLength:3,maxLength:255,placeholder:'Ex.: compra de stock para a banca'})}
+    {kind!=='reforco'&&<><label className="cis-profile-field"><span>Categoria da finalidade</span><select required value={v.finalidade_categoria} onChange={e=>set('finalidade_categoria',e.target.value)}><option value="">Seleccione</option>{(enc?.finalidades??[]).map(o=><option key={o}>{o}</option>)}</select></label>
+    {F('finalidade','Finalidade (detalhe)',{required:true,minLength:3,maxLength:255,placeholder:'Ex.: compra de stock para a banca'})}</>}
     {enc&&Number(v.montante)>0&&(enc.taxa_operacao>0||enc.taxa_operacao_minima>0)&&(()=>{const cap=Number(v.montante);const fee=Math.min(cap,Math.max(Math.ceil(cap*enc.taxa_operacao/100-1e-9),Math.ceil(enc.taxa_operacao_minima)));return <p className="cis-prop-limits cis-prop-wide"><AlertCircle size={14}/> Taxa de operação: {fee.toLocaleString('pt-PT')} MT, descontada no desembolso. O mutuário recebe {(cap-fee).toLocaleString('pt-PT')} MT.</p>;})()}
    </div></fieldset>
-   <fieldset className="cis-newclient-group"><legend><Gauge size={16}/> Situação financeira do mutuário</legend><div className="cis-profile-fields">
+   {kind==='reforco'?<fieldset className="cis-newclient-group"><legend><Gauge size={16}/> Situação do mutuário</legend><div className="cis-profile-fields">
+    <p className="cis-prop-limits cis-prop-wide"><AlertCircle size={14}/> A finalidade, a actividade, o rendimento e as garantias vêm do contrato em vigor (da proposta que o abriu). A análise considera também o histórico de pagamentos deste mutuário.</p>
+    <label className="cis-profile-field cis-prop-wide"><span>Motivo do reforço (opcional)</span><textarea rows={2} maxLength={2000} value={v.observacoes} onChange={e=>set('observacoes',e.target.value)} placeholder="Ex.: pedido do mutuário para aumentar o stock"/></label>
+   </div></fieldset>:<fieldset className="cis-newclient-group"><legend><Gauge size={16}/> Situação financeira do mutuário</legend><div className="cis-profile-fields">
     {F('actividade','Actividade / fonte de rendimento',{maxLength:160})}
     {F('rendimento_mensal','Rendimento mensal (MT)',{type:'number',min:0,step:'0.01',required:true})}
     {F('despesas_mensais','Despesas mensais (MT)',{type:'number',min:0,step:'0.01'})}
     {F('outras_dividas_mensais','Outras prestações mensais (MT)',{type:'number',min:0,step:'0.01'})}
     <label className="cis-profile-field cis-prop-wide"><span>Garantias / fiador</span><textarea rows={2} maxLength={2000} value={v.garantias} onChange={e=>set('garantias',e.target.value)}/></label>
     <label className="cis-profile-field cis-prop-wide"><span>Observações</span><textarea rows={2} maxLength={2000} value={v.observacoes} onChange={e=>set('observacoes',e.target.value)}/></label>
-   </div></fieldset>
+   </div></fieldset>}
    {an&&<AnalysisView a={an.analise} h={an.historico_mutuario}/>}
    {error&&<div className="cis-table-error" role="alert"><AlertCircle size={16}/>{error}</div>}
    <div className="cis-pw-actions"><button type="submit" className="primary" disabled={busy}><Send size={15}/> {busy?'A gravar…':'Gravar e submeter'}</button>

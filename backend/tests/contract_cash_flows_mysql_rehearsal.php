@@ -2067,8 +2067,9 @@ ok(status(fn()=>$CCx->creditChange(req('/x',$prReq+$prConf+['idempotency_key'=>(
 $PCr=new \App\Http\Controllers\Api\ProposalController();
 $rc=data($PCr->reinforcementContracts(req('/x',['client_id'=>7],$admin)));
 ok(collect($rc['data'])->pluck('contrato')->contains('PR-001'),'a proposta de reforço lista os contratos do mutuário com prestações em aberto');
-$rp=data($PCr->store(req('/x',['tipo'=>'reforco','client_id'=>7,'contrato_ref'=>'PR-001','prestacao_ref'=>$prOrd,'montante'=>300,'finalidade'=>'Reforço de stock',
-    'rendimento_mensal'=>5000,'despesas_mensais'=>1000,'outras_dividas_mensais'=>0],$admin)));
+// Só o contrato, a prestação e o montante: o mutuário, a finalidade e a situação financeira vêm do contrato em vigor.
+$rp=data($PCr->store(req('/x',['tipo'=>'reforco','contrato_ref'=>'PR-001','prestacao_ref'=>$prOrd,'montante'=>300],$admin)));
+ok($rp['mutuario']['id']===7 && str_starts_with($rp['finalidade'],'Reforço do contrato PR-001'),'proposta de reforço sem repetir os dados do pedido (mutuário e finalidade do contrato)');
 ok($rp['tipo']==='reforco' && $rp['contrato_ref']==='PR-001' && $rp['prestacao_ref']===$prOrd && $rp['modalidade']==='Uma Parcela','proposta de reforço criada com o contrato e a prestação');
 $rp=data($PCr->submit(req('/x',[],$admin),$rp['id']));
 // Dossier: BI do mutuário e sem exigência de fiador/cobertura para este montante (as regras do dossier têm testes próprios).
