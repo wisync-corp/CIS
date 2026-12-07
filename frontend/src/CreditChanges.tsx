@@ -14,7 +14,7 @@ const api=import.meta.env.VITE_API_URL||'/api';
 const money=new Intl.NumberFormat('pt-MZ',{minimumFractionDigits:2,maximumFractionDigits:2});
 const today=()=>new Date(Date.now()+2*3600e3).toISOString().slice(0,10);
 
-export default function CreditChanges({token,numero,installments,onChanged}:{token:string;numero:string;installments:Row[];onChanged:()=>void}){
+export default function CreditChanges({token,numero,installments,client,onChanged}:{token:string;numero:string;installments:Row[];client?:{id:number;nome:string}|null;onChanged:()=>void}){
  const open=installments.filter(row=>row.Estado==='Pendente'||row.Estado==='Pagamento Atrasado');
  const writtenOff=installments.filter(row=>row.Estado==='Abatido');
  // Só o juro variável fica de fora; «Fixo», «Fixa», «Juro fixo» ou vazio contam como fixo.
@@ -76,8 +76,7 @@ export default function CreditChanges({token,numero,installments,onChanged}:{tok
   if(p){setOrder(p.prestacao_ref!=null?String(p.prestacao_ref):'');setAmount(String(p.montante_aprovado??p.montante));setRate(p.taxa_aprovada!=null?String(Math.round(p.taxa_aprovada)):null);}
  }
  function newProposal(){
-  const first=installments[0]??{};
-  window.dispatchEvent(new CustomEvent('cis:proposta-reforco',{detail:{cliente:{id:Number(first['Nº de Cliente']),nome:String(first['Nome do Cliente']??'')},contrato:numero,ordem:order?Number(order):(fixed.length===1?Number(fixed[0].Ordem):null)}}));
+  window.dispatchEvent(new CustomEvent('cis:proposta-reforco',{detail:{cliente:client&&client.id>0?client:null,contrato:numero,ordem:order?Number(order):(fixed.length===1?Number(fixed[0].Ordem):null)}}));
  }
 
  useEffect(()=>{

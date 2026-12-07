@@ -263,9 +263,25 @@ final class ProposalController extends Controller
         // Reforço: as condições são as da prestação a reforçar (uma parcela, juro fixo); pede-se o montante e a análise.
         $reinforcement = null;
         if (self::reinforcementReady() && $r->input('tipo') === 'reforco') {
-            $x = $r->validate(['client_id' => ['required', 'integer', 'min:1'], 'contrato_ref' => ['required', 'string', 'max:50'], 'prestacao_ref' => ['required', 'integer', 'min:1']]);
-            $row = self::reinforcementTarget((int) $x['client_id'], $x['contrato_ref'], (int) $x['prestacao_ref']);
+            $x = $r->validate(['client_id' => ['nullable', 'integer', 'min:1'], 'contrato_ref' => ['required', 'string', 'max:50'], 'prestacao_ref' => ['required', 'integer', 'min:1']]);
+            $owner = (int) DB::connection('mysql_legacy')->table('Contractos')->whereIn('Nr do Contracto', \App\Services\ContractNumbering::aliases($x['contrato_ref']))->value('Nº de Cliente');
+            abort_unless($owner > 0, 422, 'Contrato '.$x['contrato_ref'].' não encontrado.');
+            $row = self::reinforcementTarget(isset($x['client_id']) ? (int) $x['client_id'] : $owner, $x['contrato_ref'], (int) $x['prestacao_ref']);
             $reinforcement = ['tipo' => 'reforco', 'contrato_ref' => (string) $row->{'Nr do Contracto'}, 'prestacao_ref' => (int) $row->Ordem];
+            // A finalidade e a situação financeira vêm do contrato em vigor (da proposta que o abriu); o pedido só traz o montante.
+            $orig = DB::table('cis_credit_proposals')->whereIn('contract_number', \App\Services\ContractNumbering::aliases((string) $row->{'Nr do Contracto'}))
+                ->where(fn ($w) => $w->whereNull('tipo')->orWhere('tipo', '<>', 'reforco'))->orderByDesc('id')->first();
+            $keep = fn (string $k) => $r->filled($k) ? $r->input($k) : null;
+            $r->merge([
+                'client_id' => $owner,
+                'finalidade' => $keep('finalidade') ?? mb_substr('Reforço do contrato '.$row->{'Nr do Contracto'}.($orig ? ' · '.$orig->finalidade : ''), 0, 255),
+                'finalidade_categoria' => $keep('finalidade_categoria') ?? ($orig->finalidade_categoria ?? null),
+                'actividade' => $keep('actividade') ?? ($orig->actividade ?? null),
+                'rendimento_mensal' => $keep('rendimento_mensal') ?? ($orig->rendimento_mensal ?? 0),
+                'despesas_mensais' => $keep('despesas_mensais') ?? ($orig->despesas_mensais ?? 0),
+                'outras_dividas_mensais' => $keep('outras_dividas_mensais') ?? ($orig->outras_dividas_mensais ?? 0),
+                'garantias' => $keep('garantias') ?? ($orig->garantias ?? null),
+            ]);
             $r->merge(['tipo_juro' => 'Fixo', 'estrategia' => ContractCalculationStrategy::FIXED_AMORTIZATION, 'periodo_dias' => 30, 'prazo' => '1 Mês',
                 'modalidade' => 'Uma Parcela', 'taxa' => $r->input('taxa') ?: (is_numeric($row->{'% de Juro'}) && (float) $row->{'% de Juro'} > 0 ? (float) $row->{'% de Juro'} : null)]);
         }
@@ -619,7 +635,14 @@ final class ProposalController extends Controller
     public function reinforcementContracts(Request $r)
     {
         Permissions::require($r->user(), ['propostas.criar', 'propostas.aprovar']);
-        $client = (int) $r->validate(['client_id' => ['required', 'integer', 'min:1']])['client_id'];
+        $q = $r->validate(['client_id' => ['nullable', 'integer', 'min:1', 'required_without:contrato'], 'contrato' => ['nullable', 'string', 'max:50']]);
+        $client = (int) ($q['client_id'] ?? 0);
+        $name = null;
+        if (!$client) {
+            $c = DB::connection('mysql_legacy')->table('Contractos')->whereIn('Nr do Contracto', \App\Services\ContractNumbering::aliases((string) $q['contrato']))->first(['Nº de Cliente', 'Nome do Cliente']);
+            abort_unless($c, 404, 'Contrato não encontrado.');
+            [$client, $name] = [(int) $c->{'Nº de Cliente'}, (string) $c->{'Nome do Cliente'}];
+        }
         Portfolio::requireClient($r->user(), $client);
         $rows = DB::connection('mysql_legacy')->table('Contractos')->where('Nº de Cliente', $client)
             ->whereIn('Estado', ['Pendente', 'Pagamento Atrasado'])->orderBy('Nr do Contracto')->orderBy('Ordem')
@@ -630,7 +653,7 @@ final class ProposalController extends Controller
             $out[(string) $row->{'Nr do Contracto'}][] = ['ordem' => (int) $row->Ordem, 'parcela' => (string) $row->{'Nº da Parcela'}, 'capital' => (string) $row->Capital,
                 'valor_a_pagar' => (string) $row->{'Valor a Pagar'}, 'vencimento' => substr((string) $row->{'Data de Cobrança'}, 0, 10), 'estado' => $row->Estado];
         }
-        return response()->json(['instalado' => self::reinforcementReady(),
+        return response()->json(['instalado' => self::reinforcementReady(), 'cliente' => ['id' => $client, 'nome' => $name],
             'data' => collect($out)->map(fn ($p, $n) => ['contrato' => $n, 'prestacoes' => $p])->values()->all()])->header('Cache-Control', 'no-store, private');
     }
 
