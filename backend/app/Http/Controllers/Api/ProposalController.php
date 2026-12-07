@@ -556,7 +556,7 @@ final class ProposalController extends Controller
         abort_unless($p, 422, 'Proposta inexistente.');
         $branch = Branches::userBranch($user);
         abort_if($branch !== null && $p->branch_id !== null && (int) $p->branch_id !== $branch, 403, 'A proposta pertence a outra agência.');
-        abort_if(($p->tipo ?? 'novo') === 'reforco', 422, 'A proposta '.$p->numero.' é de reforço: use-a em Alterações de crédito › Reforço, no contrato '.$p->contrato_ref.'.');
+        abort_if(($p->tipo ?? 'novo') === 'reforco', 422, 'A proposta '.$p->numero.' é de reforço: use-a em Alterações de crédito › Reforço, no contrato '.($p->contrato_ref ?? '').'.');
         abort_unless($p->status === 'aprovada', 422, 'A proposta '.$p->numero.' não está aprovada (estado: '.$p->status.').');
         abort_if($p->valida_ate && $p->valida_ate < now('Africa/Maputo')->toDateString(), 422, 'A aprovação da proposta '.$p->numero.' expirou.');
         abort_unless((int) $p->client_id === (int) $d['cliente_id'], 422, 'O mutuário não corresponde ao da proposta '.$p->numero.'.');
@@ -582,7 +582,7 @@ final class ProposalController extends Controller
         $branch = Branches::userBranch($user);
         abort_if($branch !== null && $p->branch_id !== null && (int) $p->branch_id !== $branch, 403, 'A proposta pertence a outra agência.');
         abort_unless(in_array((string) $p->contrato_ref, \App\Services\ContractNumbering::aliases($numero), true), 422,
-            'A proposta '.$p->numero.' é para o contrato '.$p->contrato_ref.'.');
+            'A proposta '.$p->numero.' é para o contrato '.($p->contrato_ref ?? '').'.');
         if ($repeat) return $p;
         abort_unless($p->status === 'aprovada', 422, 'A proposta '.$p->numero.' não está aprovada (estado: '.$p->status.').');
         abort_if($p->valida_ate && $p->valida_ate < now('Africa/Maputo')->toDateString(), 422, 'A aprovação da proposta '.$p->numero.' expirou.');
