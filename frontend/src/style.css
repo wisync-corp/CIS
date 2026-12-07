@@ -2391,3 +2391,15 @@ button.cis-black-strip:hover{border-color:#C9C2DA;box-shadow:0 4px 14px rgba(31,
 .cis-notice-actions .cis-client-edit{white-space:nowrap}
 .cis-notice-dialog{width:min(1100px,96vw)}
 .cis-collections-table .cis-var-note{display:block;font-size:11px;color:#b45309;font-weight:600;white-space:nowrap}
+.cis-reinf-proposal{display:grid;gap:10px;margin:4px 0 14px}
+.cis-reinf-proposal label{display:grid;gap:6px;font-weight:600}
+.cis-reinf-proposal label>span{display:inline-flex;align-items:center;gap:6px}
+.cis-reinf-proposal small{font-weight:400;color:var(--cis-muted,#6b6880)}
+.cis-reinf-proposal .cis-edit-action{justify-self:start;display:inline-flex;align-items:center;gap:6px}
+.cis-credit-change-form small.cis-field-error{color:#b42318;font-weight:600}
+.cis-credit-missing{display:block;margin-top:8px;color:#8a5a00;font-size:13px}
+.cis-prop-kind{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-bottom:14px}
+.cis-prop-kind button{display:grid;gap:3px;text-align:left;padding:12px 14px;border:1px solid var(--cis-border,#ddd8ee);border-radius:12px;background:#fff;cursor:pointer}
+.cis-prop-kind button.selected{border-color:#3b2a7a;background:#f4f1fd;box-shadow:0 0 0 2px rgba(59,42,122,.15)}
+.cis-prop-kind small{color:var(--cis-muted,#6b6880)}
+.cis-prop-type{display:inline-block;padding:1px 7px;border-radius:999px;background:#fff4e0;color:#8a5a00;font-size:12px}

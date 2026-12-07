@@ -2054,6 +2054,49 @@ $mv=data((new \App\Http\Controllers\Api\MessageCenterController())->preview(req(
 ok(str_contains($mv['mensagem'],'19 050,00') && !str_contains($mv['mensagem'],'16 050'),
     'mensagem: 15 000 + 4 050 (27 dias × 1%) = 19 050, não o valor gravado 16 050 — '.$mv['mensagem']);
 
+echo "\n== Reforço de crédito só a partir de proposta de reforço aprovada\n";
+$app->make(\Illuminate\Contracts\Console\Kernel::class)->call('migrate',['--path'=>'database/migrations/2026_12_07_100001_cis_credit_proposals_reforco.php','--force'=>true]);
+ok(\App\Http\Controllers\Api\ProposalController::reinforcementReady(),'propostas de reforço instaladas');
+$accPR=DB::table('cis_cash_accounts')->insertGetId(['code'=>'REFORCO-PROP','name'=>'Reforço proposta','type'=>'numerario','currency'=>'MZN','status'=>'activa','opening_balance'=>'5000.00',
+    'cut_at'=>now(),'opening_extracto_nr'=>(int)$db->table('Extracto')->max('Nr'),'validated_at'=>now(),'created_at'=>now(),'updated_at'=>now()]);
+$prOrd=$mk(['Nr do Contracto'=>'PR-001']);
+$prReq=['operacao'=>'reforco','ordem'=>$prOrd,'valor'=>'200.00','data'=>now($tz)->toDateString()];
+$prConf=['confirmar'=>true,'motivo'=>'Pedido do mutuário','referencia'=>'DOC-PR-1','conta_id'=>$accPR,'valor_confirmado'=>'1380.00'];
+ok(status(fn()=>$CCx->creditChange(req('/x',$prReq+$prConf+['idempotency_key'=>(string)\Illuminate\Support\Str::uuid()],$admin),'PR-001'))===422,
+    'sem proposta aprovada o reforço não é registado');
+$PCr=new \App\Http\Controllers\Api\ProposalController();
+$rc=data($PCr->reinforcementContracts(req('/x',['client_id'=>7],$admin)));
+ok(collect($rc['data'])->pluck('contrato')->contains('PR-001'),'a proposta de reforço lista os contratos do mutuário com prestações em aberto');
+$rp=data($PCr->store(req('/x',['tipo'=>'reforco','client_id'=>7,'contrato_ref'=>'PR-001','prestacao_ref'=>$prOrd,'montante'=>300,'finalidade'=>'Reforço de stock',
+    'rendimento_mensal'=>5000,'despesas_mensais'=>1000,'outras_dividas_mensais'=>0],$admin)));
+ok($rp['tipo']==='reforco' && $rp['contrato_ref']==='PR-001' && $rp['prestacao_ref']===$prOrd && $rp['modalidade']==='Uma Parcela','proposta de reforço criada com o contrato e a prestação');
+$rp=data($PCr->submit(req('/x',[],$admin),$rp['id']));
+$rp=data($PCr->decide(req('/x',['decisao'=>'aprovar','montante_aprovado'=>250]+$ackRisk($rp['id'],$admin),$admin),$rp['id']));
+ok($rp['estado']==='aprovada' && $rp['pode']['reforcar']===true && $rp['pode']['abrir_contrato']===false,'aprovada: serve para reforçar, não para abrir contrato');
+ok(!collect(data($PCr->approved(req('/x',[],$admin)))['data'])->pluck('id')->contains($rp['id']),'a proposta de reforço não aparece para abrir contratos');
+$lst=data($PCr->reinforcements(req('/x',['contrato'=>'PR-001'],$admin)));
+ok($lst['exige']===true && collect($lst['aprovadas'])->pluck('id')->contains($rp['id']),'o formulário do reforço lista a proposta aprovada do contrato');
+ok(status(fn()=>$CCx->creditChange(req('/x',array_replace($prReq,['valor'=>'300.00'])+['proposta_id'=>$rp['id']],$admin),'PR-001'))===422,'o reforço não pode exceder o aprovado (250)');
+$prPrev=data($CCx->creditChange(req('/x',$prReq+['proposta_id'=>$rp['id']],$admin),'PR-001'));
+ok($prPrev['proposta']===$rp['numero'] && $prPrev['capital']==='1200.00','prévia com a proposta');
+$prKey=(string)\Illuminate\Support\Str::uuid();
+$prDone=data($CCx->creditChange(req('/x',$prReq+['proposta_id'=>$rp['id'],'idempotency_key'=>$prKey,'valor_confirmado'=>$prPrev['valor_a_pagar']]+$prConf,$admin),'PR-001'));
+$prP=$db->table('cis_credit_proposals')->where('id',$rp['id'])->first();
+ok($prDone['registado']===true && $prP->status==='desembolsada' && $prP->contract_number==='PR-001','reforço registado: a proposta fica consumida e ligada ao contrato');
+ok(str_contains((string)$db->table('cis_contractos_historico')->where('operation_key','contract:credit:reforco:'.$prKey)->value('reason'),$rp['numero']),'o histórico do contrato indica a proposta');
+$again=data($CCx->creditChange(req('/x',$prReq+['proposta_id'=>$rp['id'],'idempotency_key'=>$prKey,'valor_confirmado'=>$prPrev['valor_a_pagar']]+$prConf,$admin),'PR-001'));
+ok(!empty($again['repetido']),'repetir o mesmo pedido não duplica nem falha');
+ok(status(fn()=>$CCx->creditChange(req('/x',$prReq+['proposta_id'=>$rp['id'],'idempotency_key'=>(string)\Illuminate\Support\Str::uuid(),'valor_confirmado'=>'1580.00']+$prConf,$admin),'PR-001'))===422,
+    'a proposta já usada não serve para outro reforço');
+
+echo "\n== Reforço numa prestação remanescente (começa no vencimento anterior, ainda futuro)\n";
+$remOrd=$mk(['Nr do Contracto'=>'PR-002','Data de Inicio'=>now($tz)->addDays(8)->toDateString(),'Data de Cobrança'=>now($tz)->addDays(22)->toDateString(),'Estado'=>'Pendente','Nº da Parcela'=>2]);
+$mk(['Nr do Contracto'=>'PR-002','Data de Inicio'=>now($tz)->subDays(20)->toDateString(),'Estado'=>'Pago','Situação de Pagamento'=>'Pago','Nº da Parcela'=>1]);
+$remPrev=data($CCx->creditChange(req('/x',['operacao'=>'reforco','ordem'=>$remOrd,'valor'=>'200.00','data'=>now($tz)->subDays(3)->toDateString()],$admin),'PR-002'));
+ok($remPrev['capital']==='1200.00','a data do reforço pode ser anterior ao início futuro da remanescente (vale o início do contrato)');
+ok(status(fn()=>$CCx->creditChange(req('/x',['operacao'=>'reforco','ordem'=>$remOrd,'valor'=>'200.00','data'=>now($tz)->subDays(30)->toDateString()],$admin),'PR-002'))===422,
+    'mas não anterior ao início do contrato');
+
 } catch (\Throwable $e) {
     fwrite(STDERR,"ERRO NÃO ESPERADO: ".get_class($e).': '.$e->getMessage()."\n".$e->getTraceAsString()."\n");
     exit(2);

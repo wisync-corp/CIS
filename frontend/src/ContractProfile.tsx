@@ -93,7 +93,8 @@ const BR_API=import.meta.env.VITE_API_URL||'/api';
 
 export default function ContractProfile({numero,token,onBack,justCreated=false}:{numero:string;token:string;onBack:()=>void;justCreated?:boolean}){
  const can=useCan();
- const [tab,setTab]=useState<Tab>('Contrato');
+ // Ao vir de uma proposta de reforço aprovada, abre directamente em «Pagamentos» (Alterações de crédito).
+ const [tab,setTab]=useState<Tab>(()=>{try{const t=sessionStorage.getItem('cis.contrato.separador');if(t){sessionStorage.removeItem('cis.contrato.separador');return t as Tab;}}catch{/* */}return 'Contrato';});
  const [data,setData]=useState<Payload|null>(null);
  const [loading,setLoading]=useState(true);
  const [error,setError]=useState('');

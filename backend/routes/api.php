@@ -125,6 +125,8 @@ Route::middleware('auth:sanctum')->group(function(){
     Route::get('cis/agencias/contratos/{numero}',[\App\Http\Controllers\Api\BranchController::class,'contractBranch'])->middleware('throttle:60,1');
     Route::put('cis/agencias/contratos/{numero}',[\App\Http\Controllers\Api\BranchController::class,'assignContract'])->middleware('throttle:30,1');
     Route::get('cis/propostas',[\App\Http\Controllers\Api\ProposalController::class,'index'])->middleware('throttle:60,1');
+    Route::get('cis/propostas/reforco',[\App\Http\Controllers\Api\ProposalController::class,'reinforcements'])->middleware('throttle:60,1');
+    Route::get('cis/propostas/reforco/contratos',[\App\Http\Controllers\Api\ProposalController::class,'reinforcementContracts'])->middleware('throttle:60,1');
     Route::get('cis/propostas/aprovadas',[\App\Http\Controllers\Api\ProposalController::class,'approved'])->middleware('throttle:60,1');
     Route::post('cis/propostas/analise',[\App\Http\Controllers\Api\ProposalController::class,'analyse'])->middleware('throttle:60,1');
     Route::post('cis/propostas',[\App\Http\Controllers\Api\ProposalController::class,'store'])->middleware('throttle:20,1');
