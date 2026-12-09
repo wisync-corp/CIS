@@ -150,12 +150,19 @@ final class CollectionContactController extends Controller
         $db = DB::connection('mysql_legacy');
         $q = $db->table('Contractos')->whereIn('Estado', self::OPEN);
         Branches::restrict($q, $r->user(), $r->query('agencia'));
-        $open = $q->get(['Nr do Contracto', 'Nome do Cliente', 'Nº de Cliente', 'Nº da Parcela', 'Data de Cobrança', 'Valor a Pagar', 'Valor de Multa', 'Valor Pago']);
+        $cols = ['Nr do Contracto', 'Nome do Cliente', 'Nº de Cliente', 'Nº da Parcela', 'Data de Cobrança', 'Valor a Pagar', 'Valor de Multa', 'Estado'];
+        $legacy = $db->getSchemaBuilder()->getColumnListing('Contractos');
+        foreach (['Tipo de Juro', 'Estratégia de Cálculo', 'Capital', 'Amortização', 'Quantia Creditada', '% de Juro', 'Data de Inicio'] as $c) if (in_array($c, $legacy, true)) $cols[] = $c;
+        $open = $q->get($cols);
+        // Em aberto, «Valor a Pagar» já é o que falta (os pagamentos parciais ficam noutras linhas); «Valor Pago» nessas linhas
+        // não é um recebimento. Juro variável: valor à data, como no Extracto e nos avisos.
+        $due = fn ($x) => (isset($x->{'Tipo de Juro'}) && \App\Support\VariableInterest::isVariable($x)
+            ? \App\Support\VariableInterest::toDate($x, $today)['valor'] : (float) $x->{'Valor a Pagar'});
         $byC = $open->groupBy('Nr do Contracto');
         $nums = $byC->keys()->map(fn ($k) => (string) $k)->all();
         $phones = $db->getSchemaBuilder()->hasColumn('Clientes', 'Contacto')
             ? $db->table('Clientes')->whereIn('ID', $open->pluck('Nº de Cliente')->unique()->filter()->values()->all() ?: [0])->pluck('Contacto', 'ID')->all() : [];
-        $contract = function (string $n) use ($byC, $phones, $today) {
+        $contract = function (string $n) use ($byC, $phones, $today, $due) {
             $rows = $byC[$n] ?? collect();
             $late = $rows->filter(fn ($x) => substr((string) $x->{'Data de Cobrança'}, 0, 10) < $today);
             $oldest = $late->min(fn ($x) => substr((string) $x->{'Data de Cobrança'}, 0, 10));
@@ -163,8 +170,8 @@ final class CollectionContactController extends Controller
             $f = $rows->first();
             return ['contrato' => $n, 'cliente' => (string) ($f->{'Nome do Cliente'} ?? ''), 'cliente_id' => (int) ($f->{'Nº de Cliente'} ?? 0) ?: null,
                 'telefone' => trim((string) ($phones[(int) ($f->{'Nº de Cliente'} ?? 0)] ?? '')) ?: null,
-                'em_divida' => number_format($rows->sum(fn ($x) => (float) $x->{'Valor a Pagar'} + (float) ($x->{'Valor de Multa'} ?? 0) - (float) ($x->{'Valor Pago'} ?? 0)), 2, '.', ''),
-                'vencido' => number_format($late->sum(fn ($x) => (float) $x->{'Valor a Pagar'} - (float) ($x->{'Valor Pago'} ?? 0)), 2, '.', ''),
+                'em_divida' => number_format($rows->sum(fn ($x) => $due($x) + (float) ($x->{'Valor de Multa'} ?? 0)), 2, '.', ''),
+                'vencido' => number_format($late->sum(fn ($x) => $due($x)), 2, '.', ''),
                 'dias_atraso' => $oldest ? (int) floor((strtotime($today) - strtotime($oldest)) / 86400) : 0, 'proximo_vencimento' => $next];
         };
         $out = ['instalado' => self::ready(), 'hoje' => $today, 'promessas_hoje' => [], 'promessas_falhadas' => [], 'seguimentos' => [], 'sem_contacto' => [], 'vencem_hoje' => []];

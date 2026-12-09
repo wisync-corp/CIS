@@ -2102,6 +2102,13 @@ ok($remPrev['capital']==='1200.00','a data do reforço pode ser anterior ao iní
 ok(status(fn()=>$CCx->creditChange(req('/x',['operacao'=>'reforco','ordem'=>$remOrd,'valor'=>'200.00','data'=>now($tz)->subDays(30)->toDateString()],$admin),'PR-002'))===422,
     'mas não anterior ao início do contrato');
 
+echo "\n== Agenda de cobrança: «Em dívida» é o valor em aberto (não desconta o «Valor Pago» gravado em prestações por pagar)\n";
+$mk(['Nr do Contracto'=>'AG-DIV-1','Valor a Pagar'=>1100,'Valor Pago'=>1100,'Estado'=>'Pagamento Atrasado',
+    'Data de Inicio'=>now($tz)->subDays(60)->toDateString(),'Data de Cobrança'=>now($tz)->subDays(30)->toDateString()]);
+$agD=data((new \App\Http\Controllers\Api\CollectionContactController())->agenda(req('/x',[],$admin)));
+$rowD=collect($agD['sem_contacto'])->firstWhere('contrato','AG-DIV-1');
+ok($rowD && $rowD['em_divida']==='1100.00' && $rowD['vencido']==='1100.00','em dívida 1 100,00 (antes aparecia 0,00) — '.json_encode($rowD));
+
 } catch (\Throwable $e) {
     fwrite(STDERR,"ERRO NÃO ESPERADO: ".get_class($e).': '.$e->getMessage()."\n".$e->getTraceAsString()."\n");
     exit(2);
