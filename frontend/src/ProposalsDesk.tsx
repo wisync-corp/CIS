@@ -8,14 +8,17 @@ import DossierPanel,{ChecklistView,type Check as DossierCheck} from './CreditDos
 const API=import.meta.env.VITE_API_URL||'/api';
 type Analysis={taxa:number|null;prestacoes:number|null;prestacao:string|null;total_a_pagar:string|null;juros_totais:string|null;encargo_mensal:string|null;rendimento_disponivel:string;taxa_esforco:number|null;taxa_esforco_max:number;alertas:string[];recomendacao:string};
 type History={contratos:number;contratos_activos:number;contratos_em_atraso:number;contratos_abatidos:number;max_dias_atraso:number;capital_em_divida:string;prestacoes_pagas:number;pagas_em_atraso:number;score:number|null;classificacao:string;score_minimo:number};
-export type Proposal={finalidade_categoria?:string|null;encargos?:{taxa_operacao:string;valor_entregue:string};id:number;numero:string;estado:string;mutuario:{id:number;nome:string};montante:number;montante_aprovado:number|null;tipo_juro:string;estrategia:string;periodo_dias:number;prazo:string;modalidade:string;taxa:number|null;taxa_aprovada:number|null;finalidade:string;actividade:string|null;rendimento_mensal:string;despesas_mensais:string;outras_dividas_mensais:string;garantias:string|null;observacoes:string|null;analise:{calculo:Analysis;historico:History}|null;decisao_notas:string|null;decidido_por:string|null;decidido_em:string|null;valida_ate:string|null;contrato:string|null;criado_por:string|null;criado_em:string;submetido_em:string|null;agencia:string|null;avisado:boolean|null;tipo?:'novo'|'reforco';contrato_ref?:string|null;prestacao_ref?:number|null};
-export type ReinforcementPreset={cliente:{id:number;nome:string}|null;contrato:string;ordem:number|null;key:number};
+export type Proposal={finalidade_categoria?:string|null;encargos?:{taxa_operacao:string;valor_entregue:string};id:number;numero:string;estado:string;mutuario:{id:number;nome:string};montante:number;montante_aprovado:number|null;tipo_juro:string;estrategia:string;periodo_dias:number;prazo:string;modalidade:string;taxa:number|null;taxa_aprovada:number|null;finalidade:string;actividade:string|null;rendimento_mensal:string;despesas_mensais:string;outras_dividas_mensais:string;garantias:string|null;observacoes:string|null;analise:{calculo:Analysis;historico:History}|null;decisao_notas:string|null;decidido_por:string|null;decidido_em:string|null;valida_ate:string|null;contrato:string|null;criado_por:string|null;criado_em:string;submetido_em:string|null;agencia:string|null;avisado:boolean|null;tipo?:'novo'|'reforco'|'termos';contrato_ref?:string|null;prestacao_ref?:number|null;termos?:TermsJson|null};
+type TermsJson={primeiro_vencimento:string|null;juros_valor:number|null;perdao_juros:number;perdao_multa:number;saldo?:Balance};
+type Balance={prestacoes:number;capital:number;juros:number;multa:number;total:number};
+type TermsPlan={saldo:Balance;perdao_juros:number;perdao_multa:number;novo_capital:number;data_inicio:string;data_final:string;total_juros:number;total_pagar:number;juros_fixados:boolean;modalidade:string;prazo:string;prestacoes:{parcela:number;vencimento:string;capital:number;amortizacao:number;juros:number;pagar:number}[];erro?:string};
+export type ReinforcementPreset={cliente:{id:number;nome:string}|null;contrato:string;ordem:number|null;key:number;kind?:'reforco'|'termos'};
 type RContract={contrato:string;prestacoes:{ordem:number;parcela:string;capital:string;valor_a_pagar:string;vencimento:string;estado:string}[]};
 type Limits={credito_minimo:number|null;credito_maximo:number|null;taxa_minima:number|null;taxa_maxima:number|null};
 type Notice={estado:string;modelo:string;mensagem:string;contacto:string|null;telefone:string|null;enviado:boolean;enviado_em:string|null};
 type Provision={classe:string;score:number|null;factores:string[];taxa:string|null;montante:number;provisao:string|null;versao:string};
-type Detail=Proposal&{provisao?:Provision|null;provisao_aceite?:Provision|null;limites_agencia:Limits;aviso:Notice|null;verificacao?:DossierCheck;historico_mutuario:History;analise_actual:Analysis|null;eventos:{accao:string;de:string|null;para:string|null;notas:string|null;por:string;em:string}[];pode:{editar:boolean;submeter:boolean;cancelar:boolean;decidir:boolean;motivo_nao_decidir:string|null;abrir_contrato:boolean;reforcar?:boolean;nao_levantada:boolean};reforco_prestacao?:{parcela:string;capital:string;valor_a_pagar:string;vencimento:string;estado:string}|null};
-type ListResp={instalado:boolean;data:Proposal[];contagem:Record<string,number>;limite_aprovacao:number|null;validade_dias:number;avisos_por_enviar?:number;limites_agencia?:Limits;reforco?:boolean};
+type Detail=Proposal&{provisao?:Provision|null;provisao_aceite?:Provision|null;limites_agencia:Limits;aviso:Notice|null;verificacao?:DossierCheck;historico_mutuario:History;analise_actual:Analysis|null;eventos:{accao:string;de:string|null;para:string|null;notas:string|null;por:string;em:string}[];pode:{editar:boolean;submeter:boolean;cancelar:boolean;decidir:boolean;motivo_nao_decidir:string|null;abrir_contrato:boolean;reforcar?:boolean;aplicar_termos?:boolean;nao_levantada:boolean};reforco_prestacao?:{parcela:string;capital:string;valor_a_pagar:string;vencimento:string;estado:string}|null;termos_plano?:TermsPlan|null};
+type ListResp={instalado:boolean;data:Proposal[];contagem:Record<string,number>;limite_aprovacao:number|null;validade_dias:number;avisos_por_enviar?:number;limites_agencia?:Limits;reforco?:boolean;termos?:boolean};
 
 export const ESTADOS:Record<string,{label:string;tone:string}>={rascunho:{label:'Rascunho',tone:'muted'},submetida:{label:'Para decisão',tone:'info'},devolvida:{label:'Devolvida',tone:'warn'},
  aprovada:{label:'Aprovada',tone:'ok'},rejeitada:{label:'Rejeitada',tone:'bad'},cancelada:{label:'Cancelada',tone:'muted'},desembolsada:{label:'Desembolsada',tone:'ok'},expirada:{label:'Expirada',tone:'muted'},nao_levantada:{label:'Não levantada',tone:'muted'}};
@@ -57,7 +60,7 @@ export default function ProposalsDesk({token,onOpenContract,onSendNotices,preset
  useEffect(()=>{if(!preset)return;setFormPreset(preset);setOpen(null);setEditing('new');onPresetUsed?.();},[preset,onPresetUsed]);
  const load=useCallback(async()=>{setError('');try{setList(await api<ListResp>('/cis/propostas?estado='+tab+(q?'&q='+encodeURIComponent(q):'')));}catch(e){setError((e as Error).message);}},[api,tab,q]);
  useEffect(()=>{const t=window.setTimeout(()=>void load(),q?300:0);return()=>window.clearTimeout(t);},[load,q]);
- if(editing)return <ProposalForm key={formPreset?.key??0} token={token} initial={editing==='new'?null:editing} preset={editing==='new'?formPreset:null} reinforcement={list?.reforco??!!formPreset} onCancel={()=>{setEditing(null);setFormPreset(null);}} onSaved={id=>{setEditing(null);setFormPreset(null);setOpen(id);void load();}}/>;
+ if(editing)return <ProposalForm key={formPreset?.key??0} token={token} initial={editing==='new'?null:editing} preset={editing==='new'?formPreset:null} reinforcement={list?.reforco??!!formPreset} terms={list?.termos??formPreset?.kind==='termos'} onCancel={()=>{setEditing(null);setFormPreset(null);}} onSaved={id=>{setEditing(null);setFormPreset(null);setOpen(id);void load();}}/>;
  if(open!==null)return <ProposalDetail token={token} id={open} onBack={()=>{setOpen(null);void load();}} onEdit={p=>setEditing(p)} onOpenContract={onOpenContract}/>;
  const c=list?.contagem??{};
  const tabs=[['todas','Todas'],...(can('propostas.aprovar')?[['para_decidir','Para eu decidir']]:[]),['rascunho','Rascunhos'],['submetida','Submetidas'],['devolvida','Devolvidas'],['aprovada','Aprovadas'],['desembolsada','Desembolsadas'],['rejeitada','Rejeitadas'],['nao_levantada','Não levantadas']];
@@ -83,11 +86,89 @@ export default function ProposalsDesk({token,onOpenContract,onSendNotices,preset
    <tbody>{list.data.map(p=><tr key={p.id} className="cis-prop-row" onClick={()=>setOpen(p.id)}>
     <td><b>{p.numero}</b><small>{dt(p.submetido_em??p.criado_em)}</small></td><td>{p.mutuario.nome}</td>
     <td>{mt(p.montante_aprovado??p.montante)}{p.montante_aprovado!=null&&p.montante_aprovado!==p.montante&&<small>pedido {mt(p.montante)}</small>}</td>
-    <td>{p.tipo==='reforco'?<><b className="cis-prop-type">Reforço</b> {p.contrato_ref}</>:<>{p.prazo} · {p.modalidade}</>}</td><td>{p.criado_por??'—'}</td>
+    <td>{p.tipo==='reforco'?<><b className="cis-prop-type">Reforço</b> {p.contrato_ref}</>:p.tipo==='termos'?<><b className="cis-prop-type">Termos</b> {p.contrato_ref} · {p.prazo} · {p.modalidade}</>:<>{p.prazo} · {p.modalidade}</>}</td><td>{p.criado_por??'—'}</td>
     <td><Badge s={p.estado}/>{p.estado==='aprovada'&&p.valida_ate&&(()=>{const n=daysLeft(p.valida_ate);return <small className={n!=null&&n<=3?'cis-prop-expiring':''}>{n!=null&&n<=0?'expira hoje':n===1?'expira amanhã':'expira em '+n+' dias'}</small>;})()}
      {p.contrato&&<small>{p.contrato}</small>}{p.avisado===false&&<small className="cis-prop-unnoticed"><BellRing size={11}/> por avisar</small>}</td>
     <td><ArrowUpRight size={15}/></td></tr>)}</tbody></table></div>}
  </section>;
+}
+
+// Alteração de termos: o saldo em aberto do contrato passa a um novo plano (prazo, periodicidade, vencimento, taxa, juros e perdões).
+function TermsFields({api,client,initial,presetContract,onCancel,onSaved}:{api:ReturnType<typeof useApi>;client:{id:number;nome:string}|null;initial:Proposal|null;presetContract:string|null;onCancel:()=>void;onSaved:(id:number)=>void}){
+ const t0=initial?.termos;
+ const [contracts,setContracts]=useState<RContract[]|null>(null);
+ const [contrato,setContrato]=useState(initial?.contrato_ref??presetContract??'');
+ const [v,setV]=useState<Record<string,string>>(()=>initial?{tipo_juro:initial.tipo_juro,estrategia:initial.estrategia,periodo_dias:String(initial.periodo_dias),prazo:initial.prazo,modalidade:initial.modalidade,
+   taxa:initial.taxa!=null?String(initial.taxa):'',primeiro_vencimento:t0?.primeiro_vencimento??'',juros_valor:t0?.juros_valor!=null?String(t0.juros_valor):'',
+   perdao_juros:t0?String(t0.perdao_juros||''):'',perdao_multa:t0?String(t0.perdao_multa||''):'',observacoes:initial.observacoes??''}
+  :{tipo_juro:'Fixo',estrategia:'Amortização fixa com juro fixo',periodo_dias:'30',prazo:'1 Mês',modalidade:'Uma Parcela',taxa:'',primeiro_vencimento:'',juros_valor:'',perdao_juros:'',perdao_multa:'',observacoes:''});
+ const [sim,setSim]=useState<(TermsPlan&{actual?:{taxa:unknown;prazo:unknown;modalidade:unknown;tipo_juro:unknown}})|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false);
+ const set=(k:string,val:string)=>setV(p=>{const n={...p,[k]:val};
+  if(k==='tipo_juro'){n.estrategia=STRATS[val][0];if(val==='Variável')n.modalidade='Uma Parcela';if(val==='Composto')n.modalidade='Mensal';}
+  if(k==='periodo_dias'&&!termsFor(val).includes(n.prazo))n.prazo=termsFor(val)[0];
+  if((k==='prazo'||k==='periodo_dias')&&!modesFor(n.prazo).includes(n.modalidade))n.modalidade=modesFor(n.prazo)[0];
+  return n;});
+ useEffect(()=>{if(!client){setContracts(null);return;}let live=true;
+  api<{data:RContract[]}>('/cis/propostas/reforco/contratos?todos=1&client_id='+client.id).then(r=>{if(!live)return;setContracts(r.data);
+   setContrato(cur=>r.data.some(c=>c.contrato===cur)?cur:r.data.length===1?r.data[0].contrato:'');}).catch(e=>{if(live){setContracts([]);setError((e as Error).message);}});
+  return()=>{live=false;};},[api,client]);
+ const body=useMemo(()=>({tipo:'termos',client_id:client?.id,contrato_ref:contrato,tipo_juro:v.tipo_juro,estrategia:v.estrategia,periodo_dias:Number(v.periodo_dias),prazo:v.prazo,
+  modalidade:v.modalidade,taxa:v.taxa||null,primeiro_vencimento:v.primeiro_vencimento||null,juros_valor:v.juros_valor===''?null:Number(v.juros_valor),
+  perdao_juros:Number(v.perdao_juros||0),perdao_multa:Number(v.perdao_multa||0),observacoes:v.observacoes||null}),[client,contrato,v]);
+ // Taxa: por omissão a do contrato em vigor (primeira simulação).
+ useEffect(()=>{if(!client||!contrato){setSim(null);return;}
+  const t=window.setTimeout(()=>{api<TermsPlan&{actual:{taxa:unknown;prazo:unknown;modalidade:unknown;tipo_juro:unknown}}>('/cis/propostas/termos/simular','POST',{...body,taxa:body.taxa??'1'})
+   .then(r=>{setError('');if(!v.taxa&&r.actual?.taxa!=null&&Number(r.actual.taxa)>0){setV(p=>({...p,taxa:String(Number(r.actual.taxa))}));return;}setSim(r);})
+   .catch(e=>{setSim(null);setError((e as Error).message);});},400);
+  return()=>window.clearTimeout(t);},[api,body,client,contrato,v.taxa]);
+ async function save(submit:boolean){if(!client||!contrato){setError('Seleccione o mutuário e o contrato.');return;}setBusy(true);setError('');
+  try{const p=initial?await api<Proposal>('/cis/propostas/'+initial.id,'PUT',body):await api<Proposal>('/cis/propostas','POST',body);
+   if(submit)await api('/cis/propostas/'+p.id+'/submeter','POST',{});onSaved(p.id);}catch(err){setError((err as Error).message);}finally{setBusy(false);}}
+ const F=(k:string,label:string,extra:Record<string,unknown>={},hint?:string)=><label className="cis-profile-field"><span>{label}</span><input value={v[k]} onChange={e=>set(k,e.target.value)} {...extra}/>{hint&&<small className="cis-msg-muted">{hint}</small>}</label>;
+ const s=sim?.saldo;
+ return <form onSubmit={e=>{e.preventDefault();void save(true);}}>
+  <fieldset className="cis-newclient-group"><legend><FileText size={16}/> Contrato</legend>
+   {!client?<p className="cis-msg-muted">Seleccione primeiro o mutuário.</p>:contracts===null?<p className="cis-msg-muted">A carregar os contratos…</p>:contracts.length===0?<div className="cis-contract-notice"><AlertCircle size={17}/><span>Este mutuário não tem contratos com prestações em aberto.</span></div>:
+   <div className="cis-profile-fields"><label className="cis-profile-field"><span>Contrato</span><select required value={contrato} onChange={e=>setContrato(e.target.value)}>
+    <option value="">Seleccione</option>{contracts.map(c=><option key={c.contrato} value={c.contrato}>{c.contrato} · {c.prestacoes.length} prestação(ões) em aberto</option>)}</select></label>
+    {sim?.actual&&<p className="cis-prop-limits"><AlertCircle size={14}/> Termos actuais: {String(sim.actual.tipo_juro??'—')} {String(sim.actual.taxa??'')}% · {String(sim.actual.prazo??'—')} · {String(sim.actual.modalidade??'—')}</p>}</div>}
+  </fieldset>
+  {s&&<div className="cis-terms-balance" aria-label="Saldo em aberto">
+   <div><span>Capital em dívida</span><b>{mt(s.capital)}</b></div><div><span>Juros em dívida</span><b>{mt(s.juros)}</b></div>
+   <div><span>Multa</span><b>{mt(s.multa)}</b></div><div className="tot"><span>Total em aberto · {s.prestacoes} prestação(ões)</span><b>{mt(s.total)}</b></div></div>}
+  <fieldset className="cis-newclient-group"><legend><FileText size={16}/> Novos termos</legend><div className="cis-profile-fields">
+   <label className="cis-profile-field"><span>Tipo de juro</span><select value={v.tipo_juro} onChange={e=>set('tipo_juro',e.target.value)}>{Object.keys(STRATS).map(o=><option key={o}>{o}</option>)}</select></label>
+   <label className="cis-profile-field"><span>Sistema de amortização</span><select value={v.estrategia} onChange={e=>set('estrategia',e.target.value)}>{STRATS[v.tipo_juro].map(o=><option key={o}>{o}</option>)}</select></label>
+   <label className="cis-profile-field"><span>Período da tabela de juros</span><select value={v.periodo_dias} onChange={e=>set('periodo_dias',e.target.value)}><option value="30">30 dias</option><option value="15">15 dias</option></select></label>
+   <label className="cis-profile-field"><span>Prazo</span><select value={v.prazo} onChange={e=>set('prazo',e.target.value)}>{termsFor(v.periodo_dias).map(o=><option key={o}>{o}</option>)}</select></label>
+   <label className="cis-profile-field"><span>Periodicidade (modalidade)</span><select value={v.modalidade} onChange={e=>set('modalidade',e.target.value)}>{modesFor(v.prazo).map(o=><option key={o}>{o}</option>)}</select></label>
+   {F('taxa','Taxa de juro (%)',{type:'number',min:1,max:100,step:1,required:true},'Por omissão, a taxa actual do contrato.')}
+   {F('primeiro_vencimento','Primeiro vencimento',{type:'date'},'Opcional. Sem data, conta a partir do dia em que os termos forem aplicados.')}
+   {v.tipo_juro!=='Variável'&&F('juros_valor','Valor total de juros (MT)',{type:'number',min:0,step:1,placeholder:sim&&!sim.juros_fixados?String(sim.total_juros):''},'Opcional. Substitui os juros calculados pela taxa.')}
+   {F('perdao_juros','Perdão de juros (MT)',{type:'number',min:0,step:'0.01',max:s?.juros??undefined},s?'Até '+mt(s.juros)+'.':undefined)}
+   {F('perdao_multa','Perdão de multa (MT)',{type:'number',min:0,step:'0.01',max:s?.multa??undefined},s?'Até '+mt(s.multa)+'.':undefined)}
+   <label className="cis-profile-field cis-prop-wide"><span>Motivo da alteração</span><textarea rows={2} maxLength={2000} value={v.observacoes} onChange={e=>set('observacoes',e.target.value)} placeholder="Ex.: o mutuário perdeu parte do rendimento e pede mais tempo"/></label>
+  </div></fieldset>
+  {sim&&<TermsPlanView plan={sim}/>}
+  {error&&<div className="cis-table-error" role="alert"><AlertCircle size={16}/>{error}</div>}
+  <div className="cis-pw-actions">
+   <button type="submit" className="primary" disabled={busy||!sim}><Send size={15}/> Gravar e submeter</button>
+   <button type="button" disabled={busy||!sim} onClick={()=>void save(false)}>Gravar rascunho</button>
+   <button type="button" onClick={onCancel}>Cancelar</button>
+  </div>
+ </form>;
+}
+
+function TermsPlanView({plan}:{plan:TermsPlan}){
+ if(plan.erro)return <div className="cis-contract-notice"><AlertCircle size={17}/><span>{plan.erro}</span></div>;
+ return <div className="cis-terms-plan">
+  <p><b>Novo plano:</b> {mt(plan.saldo.total)} em aberto{plan.perdao_juros>0?' − '+mt(plan.perdao_juros)+' de juros perdoados':''}{plan.perdao_multa>0?' − '+mt(plan.perdao_multa)+' de multa perdoada':''} = <b>{mt(plan.novo_capital)}</b> de capital,
+   {' '}{plan.prazo} · {plan.modalidade}{plan.juros_fixados?' · juros fixados':''}.</p>
+  <div className="cis-terms-table"><table><thead><tr><th>Prestação</th><th>Vencimento</th><th>Amortização</th><th>Juros</th><th>A pagar</th></tr></thead>
+   <tbody>{plan.prestacoes.map(p=><tr key={p.parcela}><td>{p.parcela}</td><td>{dt(p.vencimento)}</td><td>{mt(p.amortizacao)}</td><td>{mt(p.juros)}</td><td>{mt(p.pagar)}</td></tr>)}</tbody>
+   <tfoot><tr><td colSpan={2}>Total</td><td>{mt(plan.novo_capital)}</td><td>{mt(plan.total_juros)}</td><td>{mt(plan.total_pagar)}</td></tr></tfoot></table></div>
+  <small className="cis-msg-muted">Calculado com o saldo de hoje; ao aplicar no contrato é recalculado com o saldo desse dia.</small>
+ </div>;
 }
 
 function ClientPicker({token,value,onChange}:{token:string;value:{id:number;nome:string}|null;onChange:(v:{id:number;nome:string})=>void}){
@@ -123,7 +204,7 @@ function AnalysisView({a,h}:{a:Analysis|null;h:History|null}){
  </div>;
 }
 
-function ProposalForm({token,initial,preset,reinforcement,onCancel,onSaved}:{token:string;initial:Proposal|null;preset?:ReinforcementPreset|null;reinforcement?:boolean;onCancel:()=>void;onSaved:(id:number)=>void}){
+function ProposalForm({token,initial,preset,reinforcement,terms,onCancel,onSaved}:{token:string;initial:Proposal|null;preset?:ReinforcementPreset|null;reinforcement?:boolean;terms?:boolean;onCancel:()=>void;onSaved:(id:number)=>void}){
  const api=useApi(token);
  const enc=useCreditCharges(token);
  const [client,setClient]=useState<{id:number;nome:string}|null>(initial?initial.mutuario:preset?.cliente??null);
@@ -135,7 +216,7 @@ function ProposalForm({token,initial,preset,reinforcement,onCancel,onSaved}:{tok
  // eslint-disable-next-line react-hooks/exhaustive-deps
  },[]);
  // Reforço de crédito: proposta para aumentar o capital de uma prestação em aberto de um contrato do mutuário.
- const [kind,setKind]=useState<'novo'|'reforco'>(initial?.tipo==='reforco'||preset?'reforco':'novo');
+ const [kind,setKind]=useState<'novo'|'reforco'|'termos'>(initial?.tipo==='termos'||preset?.kind==='termos'?'termos':initial?.tipo==='reforco'||preset?'reforco':'novo');
  const [ref,setRef]=useState<{contrato:string;ordem:string}>({contrato:initial?.contrato_ref??preset?.contrato??'',ordem:initial?.prestacao_ref!=null?String(initial.prestacao_ref):preset?.ordem!=null?String(preset.ordem):''});
  const [contracts,setContracts]=useState<RContract[]|null>(null);
  useEffect(()=>{if(kind!=='reforco'||!client){setContracts(null);return;}let live=true;
@@ -165,12 +246,20 @@ function ProposalForm({token,initial,preset,reinforcement,onCancel,onSaved}:{tok
   try{const p=initial?await api<Proposal>('/cis/propostas/'+initial.id,'PUT',body):await api<Proposal>('/cis/propostas','POST',body);
    if(submit)await api('/cis/propostas/'+p.id+'/submeter','POST',{});onSaved(p.id);}catch(err){setError((err as Error).message);}finally{setBusy(false);}}
  const F=(k:string,label:string,extra:Record<string,unknown>={})=><label className="cis-profile-field"><span>{label}</span><input value={v[k]} onChange={e=>set(k,e.target.value)} {...extra}/></label>;
+ const KINDS=([['novo','Novo crédito','Abrir um contrato novo'],['reforco','Reforço de crédito','Aumentar o capital de uma prestação em aberto'],['termos','Alteração de termos','Mudar prazo, periodicidade, vencimento, taxa ou juros do que falta pagar']] as const)
+  .filter(([k])=>k==='novo'||(k==='reforco'&&(reinforcement||kind==='reforco'))||(k==='termos'&&(terms||kind==='termos')));
+ const kindPicker=KINDS.length>1&&!initial&&<div className="cis-prop-kind" role="radiogroup" aria-label="Tipo de proposta">
+  {KINDS.map(([k,l,s])=><button key={k} type="button" role="radio" aria-checked={kind===k} className={kind===k?'selected':''} onClick={()=>{setKind(k);setAn(null);setError('');}}><b>{l}</b><small>{s}</small></button>)}</div>;
+ if(kind==='termos')return <section className="cis-panel cis-proposals">
+  <div className="cis-profile-back"><button type="button" onClick={onCancel}><ArrowLeft size={18}/> Voltar às propostas</button><span>{initial?initial.numero:'Nova proposta de alteração de termos'}</span></div>
+  {kindPicker}
+  <fieldset className="cis-newclient-group"><legend><UserRound size={16}/> Mutuário</legend><ClientPicker token={token} value={client} onChange={setClient}/></fieldset>
+  <TermsFields api={api} client={client} initial={initial} presetContract={preset?.contrato??null} onCancel={onCancel} onSaved={onSaved}/>
+ </section>;
  return <section className="cis-panel cis-proposals">
   <div className="cis-profile-back"><button type="button" onClick={onCancel}><ArrowLeft size={18}/> Voltar às propostas</button><span>{initial?initial.numero:kind==='reforco'?'Nova proposta de reforço':'Nova proposta'}</span></div>
   <form onSubmit={e=>void save(e,true)}>
-   {(reinforcement||kind==='reforco')&&!initial&&<div className="cis-prop-kind" role="radiogroup" aria-label="Tipo de proposta">
-    {([['novo','Novo crédito','Abrir um contrato novo'],['reforco','Reforço de crédito','Aumentar o capital de uma prestação em aberto']] as const).map(([k,l,s])=>
-     <button key={k} type="button" role="radio" aria-checked={kind===k} className={kind===k?'selected':''} onClick={()=>{setKind(k);setAn(null);setError('');}}><b>{l}</b><small>{s}</small></button>)}</div>}
+   {kindPicker}
    <fieldset className="cis-newclient-group"><legend><UserRound size={16}/> Mutuário</legend><ClientPicker token={token} value={client} onChange={setClient}/>
     <small className="cis-msg-muted">Se ainda não existe, cadastre-o primeiro em Mutuários › Novo mutuário.</small></fieldset>
    {kind==='reforco'&&<fieldset className="cis-newclient-group"><legend><FileText size={16}/> Contrato a reforçar</legend>
@@ -238,8 +327,9 @@ function ProposalDetail({token,id,onBack,onEdit,onOpenContract}:{token:string;id
  const calc=d.analise?.calculo??d.analise_actual;const hist=d.analise?.historico??d.historico_mutuario;
  return <section className="cis-panel cis-proposals">
   <div className="cis-profile-back"><button type="button" onClick={onBack}><ArrowLeft size={18}/> Voltar às propostas</button><span>{d.numero}</span></div>
-  <header className="cis-prop-head"><div><span>{d.tipo==='reforco'?'PROPOSTA DE REFORÇO':'PROPOSTA DE CRÉDITO'} · {d.numero}</span><h3>{d.mutuario.nome}</h3>
-   {d.tipo==='reforco'?<p><Badge s={d.estado}/> Reforço de {mt(d.montante)} · contrato {d.contrato_ref} · prestação {d.reforco_prestacao?.parcela??d.prestacao_ref}{d.taxa!=null?' · '+d.taxa+'%':''}{d.agencia?' · '+d.agencia:''}</p>
+  <header className="cis-prop-head"><div><span>{d.tipo==='reforco'?'PROPOSTA DE REFORÇO':d.tipo==='termos'?'ALTERAÇÃO DE TERMOS':'PROPOSTA DE CRÉDITO'} · {d.numero}</span><h3>{d.mutuario.nome}</h3>
+   {d.tipo==='termos'?<p><Badge s={d.estado}/> Contrato {d.contrato_ref} · novo capital {mt(d.montante)} · {d.prazo} · {d.modalidade} · {d.tipo_juro}{d.taxa!=null?' '+d.taxa+'%':''}{d.termos?.primeiro_vencimento?' · 1.º vencimento '+dt(d.termos.primeiro_vencimento):''}{d.agencia?' · '+d.agencia:''}</p>
+   :d.tipo==='reforco'?<p><Badge s={d.estado}/> Reforço de {mt(d.montante)} · contrato {d.contrato_ref} · prestação {d.reforco_prestacao?.parcela??d.prestacao_ref}{d.taxa!=null?' · '+d.taxa+'%':''}{d.agencia?' · '+d.agencia:''}</p>
    :<p><Badge s={d.estado}/> {mt(d.montante)} · {d.prazo} · {d.modalidade} · {d.tipo_juro}{d.taxa!=null?' '+d.taxa+'%':''}{d.agencia?' · '+d.agencia:''}</p>}</div>
    <div className="cis-prop-actions">
     {d.pode.editar&&<button type="button" onClick={()=>onEdit(d)}>Editar</button>}
@@ -248,6 +338,7 @@ function ProposalDetail({token,id,onBack,onEdit,onOpenContract}:{token:string;id
      <button type="button" onClick={()=>setDecision('devolver')}><Undo2 size={15}/> Devolver</button><button type="button" className="danger" onClick={()=>setDecision('rejeitar')}><XCircle size={15}/> Rejeitar</button></>}
     {d.pode.abrir_contrato&&<button type="button" className="primary" onClick={()=>onOpenContract(d)}><ArrowUpRight size={15}/> Abrir contrato</button>}
     {d.pode.reforcar&&<button type="button" className="primary" onClick={()=>onOpenContract(d)}><ArrowUpRight size={15}/> Registar o reforço</button>}
+    {d.pode.aplicar_termos&&<button type="button" className="primary" onClick={()=>onOpenContract(d)}><ArrowUpRight size={15}/> Aplicar ao contrato</button>}
     {d.pode.nao_levantada&&<button type="button" onClick={()=>setDecision('nao_levantada')}><PackageX size={15}/> Não levantada</button>}
     {d.pode.cancelar&&<button type="button" className="danger-link" onClick={()=>setDecision('cancelar')}><Ban size={15}/> Cancelar</button>}
    </div></header>
@@ -261,11 +352,11 @@ function ProposalDetail({token,id,onBack,onEdit,onOpenContract}:{token:string;id
   {decision&&<form className="cis-prop-decision" onSubmit={e=>{e.preventDefault();
     if(decision==='cancelar')void act('/cancelar',{notas:notes},'Proposta cancelada.');
     else if(decision==='nao_levantada')void act('/nao-levantada',{notas:notes},'Proposta marcada como não levantada. Avise o mutuário.');
-    else void act('/decisao',{decisao:decision,notas:notes,...(decision==='aprovar'?{montante_aprovado:Number(amount),risco_confirmado:riskConfirmed,risco_versao:d.provisao?.versao,...((d.tipo_juro!=='Fixo'||d.tipo==='reforco')&&rate?{taxa_aprovada:Number(rate)}:{})}:{})},decision==='aprovar'?'Proposta aprovada.':decision==='devolver'?'Proposta devolvida ao proponente.':'Proposta rejeitada.');}}>
+    else void act('/decisao',{decisao:decision,notas:notes,...(decision==='aprovar'?{montante_aprovado:Number(amount),risco_confirmado:riskConfirmed,risco_versao:d.provisao?.versao,...((d.tipo_juro!=='Fixo'||d.tipo==='reforco'||d.tipo==='termos')&&rate?{taxa_aprovada:Number(rate)}:{})}:{})},decision==='aprovar'?'Proposta aprovada.':decision==='devolver'?'Proposta devolvida ao proponente.':'Proposta rejeitada.');}}>
    <h4>{decision==='aprovar'?'Aprovar a proposta':decision==='devolver'?'Devolver para correcção':decision==='rejeitar'?'Rejeitar a proposta':decision==='nao_levantada'?'O mutuário não levantou o crédito':'Cancelar a proposta'}</h4>
    {decision==='aprovar'&&<ChecklistView c={d.verificacao}/>}
    {decision==='aprovar'&&<div className="cis-profile-fields"><label className="cis-profile-field"><span>Montante aprovado (MT)</span><input type="number" min={1} max={d.montante} step={1} required value={amount} onChange={e=>{setAmount(e.target.value);setRiskConfirmed(false);}}/><small>Até {mt(d.montante)} (pedido).</small></label>
-    {(d.tipo_juro!=='Fixo'||d.tipo==='reforco')&&<label className="cis-profile-field"><span>Taxa aprovada (%){d.tipo==='reforco'?' · opcional':''}</span><input type="number" min={1} max={100} step={1} value={rate} onChange={e=>setRate(e.target.value)}/></label>}</div>}
+    {(d.tipo_juro!=='Fixo'||d.tipo==='reforco'||d.tipo==='termos')&&<label className="cis-profile-field"><span>Taxa aprovada (%){d.tipo==='reforco'||d.tipo==='termos'?' · opcional':''}</span><input type="number" min={1} max={100} step={1} value={rate} onChange={e=>setRate(e.target.value)}/></label>}</div>}
    {decision==='aprovar'&&d.provisao&&<>
     <ProvisionView assessment={d.provisao} amount={Number(amount)} accepted={false}/>
     <label className="cis-collections-check"><input type="checkbox" checked={riskConfirmed} disabled={d.provisao.taxa===null} onChange={e=>setRiskConfirmed(e.target.checked)}/>
@@ -279,9 +370,13 @@ function ProposalDetail({token,id,onBack,onEdit,onOpenContract}:{token:string;id
   {d.estado==='aprovada'&&(()=>{const n=daysLeft(d.valida_ate);return n!=null&&n<=3?<div className="cis-contract-notice"><Hourglass size={17}/><span>A aprovação {n<=0?'expira hoje':'expira em '+n+' dia(s)'}. Abra o contrato ou marque como não levantada.</span></div>:null;})()}
   {d.estado==='nao_levantada'&&<div className="cis-prop-reco warn"><PackageX size={17}/><div><strong>Não levantada.</strong> {d.eventos.filter(e=>e.accao==='nao_levantada').slice(-1)[0]?.notas}</div></div>}
   {(d.estado==='rejeitada'||d.estado==='devolvida')&&d.decisao_notas&&<div className="cis-prop-reco warn"><AlertCircle size={17}/><div><strong>{d.estado==='rejeitada'?'Rejeitada':'Devolvida'} por {d.decidido_por}:</strong> {d.decisao_notas}</div></div>}
+  {d.tipo==='termos'&&d.termos&&<div className="cis-prop-reco"><FileText size={17}/><div><strong>Pedido:</strong> {d.termos.saldo?mt(d.termos.saldo.total)+' em aberto na data da proposta. ':''}
+   {d.termos.perdao_juros>0?'Perdão de juros '+mt(d.termos.perdao_juros)+'. ':''}{d.termos.perdao_multa>0?'Perdão de multa '+mt(d.termos.perdao_multa)+'. ':''}{d.termos.juros_valor!=null?'Juros fixados em '+mt(d.termos.juros_valor)+'. ':''}</div></div>}
+  {d.tipo==='termos'&&d.termos_plano&&<TermsPlanView plan={d.termos_plano}/>}
+  {d.estado==='aprovada'&&d.tipo==='termos'&&<div className="cis-contract-notice"><AlertCircle size={17}/><span>Aplique os novos termos no contrato {d.contrato_ref} › Pagamentos › Alterações de crédito › Alteração de termos.</span></div>}
   {d.tipo==='reforco'&&d.reforco_prestacao&&d.estado!=='desembolsada'&&<div className="cis-prop-reco"><FileText size={17}/><div><strong>Prestação {d.reforco_prestacao.parcela} do contrato {d.contrato_ref}</strong>: capital {mt(Number(d.reforco_prestacao.capital))}, valor a pagar {mt(Number(d.reforco_prestacao.valor_a_pagar))}, vence a {dt(d.reforco_prestacao.vencimento)}.</div></div>}
   {d.estado==='aprovada'&&d.tipo==='reforco'&&<div className="cis-contract-notice"><AlertCircle size={17}/><span>Registe o reforço no contrato {d.contrato_ref} › Pagamentos › Alterações de crédito › Reforço de crédito, escolhendo esta proposta.</span></div>}
-  {d.contrato&&<div className="cis-prop-reco ok"><CheckCircle2 size={17}/><div><strong>Contrato {d.contrato}</strong> {d.tipo==='reforco'?'reforçado a partir desta proposta.':'aberto e desembolsado a partir desta proposta.'}</div></div>}
+  {d.contrato&&<div className="cis-prop-reco ok"><CheckCircle2 size={17}/><div><strong>Contrato {d.contrato}</strong> {d.tipo==='reforco'?'reforçado a partir desta proposta.':d.tipo==='termos'?'com os novos termos aplicados a partir desta proposta.':'aberto e desembolsado a partir desta proposta.'}</div></div>}
   <AnalysisView a={calc} h={hist}/>
   <DossierPanel token={token} proposalId={d.id} clientId={d.mutuario.id} onChange={()=>void load()}/>
   <div className="cis-prop-grid">

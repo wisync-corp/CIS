@@ -125,6 +125,8 @@ Route::middleware('auth:sanctum')->group(function(){
     Route::get('cis/agencias/contratos/{numero}',[\App\Http\Controllers\Api\BranchController::class,'contractBranch'])->middleware('throttle:60,1');
     Route::put('cis/agencias/contratos/{numero}',[\App\Http\Controllers\Api\BranchController::class,'assignContract'])->middleware('throttle:30,1');
     Route::get('cis/propostas',[\App\Http\Controllers\Api\ProposalController::class,'index'])->middleware('throttle:60,1');
+    Route::get('cis/propostas/termos',[\App\Http\Controllers\Api\ProposalController::class,'termsProposals'])->middleware('throttle:60,1');
+    Route::post('cis/propostas/termos/simular',[\App\Http\Controllers\Api\ProposalController::class,'termsSimulate'])->middleware('throttle:120,1');
     Route::get('cis/propostas/reforco',[\App\Http\Controllers\Api\ProposalController::class,'reinforcements'])->middleware('throttle:60,1');
     Route::get('cis/propostas/reforco/contratos',[\App\Http\Controllers\Api\ProposalController::class,'reinforcementContracts'])->middleware('throttle:60,1');
     Route::get('cis/propostas/aprovadas',[\App\Http\Controllers\Api\ProposalController::class,'approved'])->middleware('throttle:60,1');
@@ -245,6 +247,7 @@ Route::middleware('auth:sanctum')->group(function(){
         Route::get('contractos/{numero}/ficha',[ContractProfileController::class,'show'])->middleware('throttle:20,1');
         Route::get('contractos/{numero}/recibos',[\App\Http\Controllers\Api\ContractReceiptController::class,'index'])->middleware('throttle:30,1');
         Route::post('contractos/{numero}/alteracao-credito',[ContractCollectionController::class,'creditChange'])->middleware('throttle:20,1');
+        Route::post('contractos/{numero}/alteracao-termos',[ContractCollectionController::class,'restructure'])->middleware('throttle:20,1');
         Route::get('contractos/{numero}/contactos',[\App\Http\Controllers\Api\CollectionContactController::class,'index'])->middleware('throttle:60,1');
         Route::post('contractos/{numero}/contactos',[\App\Http\Controllers\Api\CollectionContactController::class,'store'])->middleware('throttle:60,1');
         Route::post('contactos/{id}/cancelar-promessa',[\App\Http\Controllers\Api\CollectionContactController::class,'cancelPromise'])->whereNumber('id')->middleware('throttle:30,1');

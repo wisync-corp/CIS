@@ -1,9 +1,10 @@
 import {useEffect,useState} from 'react';
-import {ArrowUpRight,Archive,RotateCcw,ChevronRight,Undo2,ClipboardCheck,FilePlus2} from 'lucide-react';
+import {ArrowUpRight,Archive,RotateCcw,ChevronRight,Undo2,ClipboardCheck,FilePlus2,CalendarClock} from 'lucide-react';
+import TermsApply from './TermsApply';
 import {useCan} from './perms';
 
 type Row=Record<string,string|number|null>;
-type Operation='reforco'|'abate'|'recuperacao'|'anular_abate';
+type Operation='reforco'|'abate'|'recuperacao'|'anular_abate'|'termos';
 type Result={valor:string;capital?:string;juros?:string;prazo?:string;periodo_referencia?:number|null;origem_taxa?:'manual'|'tabela'|'prestacao';valor_a_pagar?:string;valor_pago?:string;saldo_em_aberto?:string;saldo_recuperavel?:string;saldo_apos_operacao?:string;vencimento?:string;taxa?:number;prestacoes?:number;dias_atraso?:number;dias_minimos?:number;antecipado?:boolean;notice:string};
 type Account={id:number;code:string;name:string;status:string};
 type RProposal={id:number;numero:string;estado:string;montante:number;montante_aprovado?:number|null;taxa_aprovada?:number|null;prestacao_ref:number|null;valida_ate?:string|null};
@@ -115,6 +116,8 @@ export default function CreditChanges({token,numero,installments,client,onChange
  const actions=[
   {id:'reforco' as const,title:'Reforço de crédito',icon:ArrowUpRight,enabled:fixed.length>0,
    detail:fixed.length?'Aumentar o capital a partir de uma proposta aprovada, mantendo o vencimento e os pagamentos parciais.':open.length?'Requer uma prestação em aberto com juro fixo (não variável).':'Requer uma prestação em aberto.'},
+  {id:'termos' as const,title:'Alteração de termos',icon:CalendarClock,enabled:open.length>0,
+   detail:open.length?'Aplicar uma proposta aprovada: novo prazo, periodicidade, vencimento, taxa, juros ou perdões sobre o que falta pagar.':'Requer prestações em aberto.'},
   {id:'abate' as const,title:'Abate de crédito',icon:Archive,enabled:open.length>0,
    detail:open.length?'Retirar o saldo da carteira activa e manter a possibilidade de recuperação.':'Não há prestações em aberto para abater.'},
   {id:'recuperacao' as const,title:'Recuperar saldo abatido',icon:RotateCcw,enabled:writtenOff.length>0,
@@ -131,7 +134,8 @@ export default function CreditChanges({token,numero,installments,client,onChange
    </button>)}
   </div>
   {success&&<p role="status">{success}</p>}
-  {operation&&<fieldset className="cis-credit-change-form" disabled={saving}>
+  {operation==='termos'&&<TermsApply token={token} numero={numero} client={client??null} onDone={msg=>{setSuccess(msg);setOperation(null);onChanged();}}/>}
+  {operation&&operation!=='termos'&&<fieldset className="cis-credit-change-form" disabled={saving}>
    <legend>{operation==='reforco'?'Reforço de crédito':operation==='abate'?'Abate do contrato':operation==='anular_abate'?'Anular o abate':'Recuperação de crédito abatido'}</legend>
    {needsProposal&&!reinf&&<p className="cis-msg-muted">A verificar as propostas de reforço…</p>}
    {needsProposal&&reinf&&<div className="cis-reinf-proposal">

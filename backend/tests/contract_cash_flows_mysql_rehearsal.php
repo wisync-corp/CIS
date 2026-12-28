@@ -2109,6 +2109,53 @@ $agD=data((new \App\Http\Controllers\Api\CollectionContactController())->agenda(
 $rowD=collect($agD['sem_contacto'])->firstWhere('contrato','AG-DIV-1');
 ok($rowD && $rowD['em_divida']==='1100.00' && $rowD['vencido']==='1100.00','em dívida 1 100,00 (antes aparecia 0,00) — '.json_encode($rowD));
 
+echo "\n== Alteração de termos por proposta aprovada (reestruturação do saldo)\n";
+$app->make(\Illuminate\Contracts\Console\Kernel::class)->call('migrate',['--path'=>'database/migrations/2026_12_28_100001_cis_credit_proposals_termos.php','--force'=>true]);
+ok(\App\Http\Controllers\Api\ProposalController::termsReady(),'propostas de alteração de termos instaladas');
+$tm1=$mk(['Nr do Contracto'=>'TM-001','Valor de Multa'=>50,'Nº de Prestações'=>2]);
+$tm2=$mk(['Nr do Contracto'=>'TM-001','Estado'=>'Pendente','Nº da Parcela'=>2,'Nº de Prestações'=>2,'Data de Cobrança'=>now($tz)->addDays(20)->toDateString()]);
+$tmFirst=now($tz)->addDays(20)->toDateString();
+$tmBody=['tipo'=>'termos','contrato_ref'=>'TM-001','tipo_juro'=>'Fixo','estrategia'=>\App\Services\ContractCalculationStrategy::FIXED_AMORTIZATION,'periodo_dias'=>30,
+    'prazo'=>'3 Meses','modalidade'=>'Mensal','taxa'=>10,'primeiro_vencimento'=>$tmFirst,'perdao_juros'=>100,'perdao_multa'=>50,'observacoes'=>'Mutuário pede mais tempo'];
+$PCt=new \App\Http\Controllers\Api\ProposalController();
+$sim=data($PCt->termsSimulate(req('/x',$tmBody,$admin)));
+ok($sim['saldo']['total']==2350.0 && $sim['saldo']['juros']==300.0 && $sim['saldo']['multa']==50.0,'saldo em aberto: 2 000 capital + 300 juros + 50 multa = 2 350 — '.json_encode($sim['saldo']));
+ok($sim['novo_capital']===2200 && count($sim['prestacoes'])===3 && $sim['total_juros']===220 && $sim['prestacoes'][0]['vencimento']===$tmFirst
+    && $sim['prestacoes'][1]['vencimento']===\Carbon\CarbonImmutable::parse($tmFirst)->addMonthsNoOverflow(1)->toDateString(),
+    'novo plano: 2 350 − 150 perdoados = 2 200 em 3 mensalidades a 10%, a partir do vencimento escolhido');
+ok(status(fn()=>$PCt->termsSimulate(req('/x',['perdao_juros'=>400]+$tmBody,$admin)))===422,'o perdão de juros não pode exceder os juros em dívida');
+$simJ=data($PCt->termsSimulate(req('/x',['juros_valor'=>90]+$tmBody,$admin)));
+ok($simJ['total_juros']===90 && $simJ['prestacoes'][0]['juros']===30 && $simJ['juros_fixados']===true,'valor de juros fixado na proposta substitui o calculado');
+$tp=data($PCt->store(req('/x',$tmBody,$admin)));
+ok($tp['tipo']==='termos' && $tp['contrato_ref']==='TM-001' && $tp['montante']===2200 && $tp['mutuario']['id']===7 && $tp['termos']['perdao_multa']==50,
+    'proposta de alteração de termos: montante = novo capital, mutuário e finalidade do contrato');
+$tp=data($PCt->submit(req('/x',[],$admin),$tp['id']));
+$tp=data($PCt->decide(req('/x',['decisao'=>'aprovar','montante_aprovado'=>2200]+$ackRisk($tp['id'],$admin),$admin),$tp['id']));
+ok($tp['estado']==='aprovada' && $tp['pode']['aplicar_termos']===true && $tp['pode']['abrir_contrato']===false && count($tp['termos_plano']['prestacoes'])===3,
+    'aprovada: aplica-se ao contrato (não abre contrato) e mostra o novo plano');
+$lstT=data($PCt->termsProposals(req('/x',['contrato'=>'TM-001'],$admin)));
+ok(collect($lstT['aprovadas'])->pluck('id')->contains($tp['id']),'o contrato lista a proposta aprovada');
+$tmPrev=data($CCx->restructure(req('/x',['proposta_id'=>$tp['id']],$admin),'TM-001'));
+ok($tmPrev['registado']===false && $tmPrev['valor']==='2420.00','prévia: 2 200 + 220 juros = 2 420');
+ok($db->table('Contractos')->where('Nr do Contracto','TM-001')->whereIn('Estado',['Pendente','Pagamento Atrasado'])->count()===2,'a prévia não altera o contrato');
+$tmKey=(string)\Illuminate\Support\Str::uuid();
+ok(status(fn()=>$CCx->restructure(req('/x',['proposta_id'=>$tp['id'],'confirmar'=>true,'idempotency_key'=>$tmKey,'valor_confirmado'=>'2420.00'],$admin),'TM-001'))===422,'sem motivo não aplica');
+$tmDone=data($CCx->restructure(req('/x',['proposta_id'=>$tp['id'],'confirmar'=>true,'idempotency_key'=>$tmKey,'valor_confirmado'=>'2420.00','motivo'=>'Acordo com o mutuário'],$admin),'TM-001'));
+$tmRows=$db->table('Contractos')->where('Nr do Contracto','TM-001')->orderBy('Ordem')->get();
+$tmNew=$tmRows->where('Estado','Pendente')->values();
+ok($tmDone['registado']===true && $tmRows->where('Estado','Reestruturado')->count()===2 && $tmNew->count()===3,'aplicada: 2 prestações «Reestruturado» e 3 novas em aberto');
+ok($tmNew->pluck('Nº da Parcela')->map(fn($x)=>(int)$x)->all()===[3,4,5] && abs($tmNew->sum(fn($r)=>(float)$r->{'Valor a Pagar'})-2420)<0.001
+    && substr((string)$tmNew[0]->{'Data de Cobrança'},0,10)===$tmFirst && (string)$tmNew[0]->{'Prazo/Duração'}==='3 Meses' && (string)$tmNew[0]->{'M. Pagamento'}==='Mensal' && (int)$tmNew[0]->{'% de Juro'}===10,
+    'novas prestações 3, 4 e 5 com os novos termos (3 Meses, Mensal, 10%), total 2 420');
+$tpP=$db->table('cis_credit_proposals')->where('id',$tp['id'])->first();
+ok($tpP->status==='desembolsada' && $tpP->contract_number==='TM-001','a proposta fica consumida e ligada ao contrato');
+ok($db->table('cis_contractos_historico')->where('operation_key','contract:terms:'.$tmKey)->count()===5,'histórico: 2 prestações antigas + 3 novas');
+$tmAgain=data($CCx->restructure(req('/x',['proposta_id'=>$tp['id'],'confirmar'=>true,'idempotency_key'=>$tmKey,'valor_confirmado'=>'2420.00','motivo'=>'Acordo com o mutuário'],$admin),'TM-001'));
+ok(!empty($tmAgain['repetido']) && $db->table('Contractos')->where('Nr do Contracto','TM-001')->count()===5,'repetir o mesmo pedido não duplica');
+ok(status(fn()=>$CCx->restructure(req('/x',['proposta_id'=>$tp['id']],$admin),'TM-001'))===422,'a proposta já usada não serve outra vez');
+$bal2=\App\Support\ContractRestructure::balance($db->table('Contractos')->where('Nr do Contracto','TM-001')->get(),now($tz)->toDateString());
+ok($bal2['total']==2420.0 && $bal2['prestacoes']===3,'o saldo em aberto passa a ser o do novo plano');
+
 } catch (\Throwable $e) {
     fwrite(STDERR,"ERRO NÃO ESPERADO: ".get_class($e).': '.$e->getMessage()."\n".$e->getTraceAsString()."\n");
     exit(2);
