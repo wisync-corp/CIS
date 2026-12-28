@@ -2403,3 +2403,16 @@ button.cis-black-strip:hover{border-color:#C9C2DA;box-shadow:0 4px 14px rgba(31,
 .cis-prop-kind button.selected{border-color:#3b2a7a;background:#f4f1fd;box-shadow:0 0 0 2px rgba(59,42,122,.15)}
 .cis-prop-kind small{color:var(--cis-muted,#6b6880)}
 .cis-prop-type{display:inline-block;padding:1px 7px;border-radius:999px;background:#fff4e0;color:#8a5a00;font-size:12px}
+.cis-terms-balance{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:0 0 14px}
+.cis-terms-balance>div{display:grid;gap:3px;padding:10px 12px;border:1px solid var(--cis-border,#e3def2);border-radius:12px;background:#fff}
+.cis-terms-balance span{font-size:12px;color:var(--cis-muted,#6b6880)}
+.cis-terms-balance b{font-size:16px}
+.cis-terms-balance .tot{background:#f4f1fd;border-color:#d9d2f2}
+.cis-terms-plan{display:grid;gap:8px;margin:6px 0 14px}
+.cis-terms-plan p{margin:0}
+.cis-terms-table{overflow-x:auto;border:1px solid var(--cis-border,#e3def2);border-radius:12px}
+.cis-terms-table table{width:100%;border-collapse:collapse;font-size:14px}
+.cis-terms-table th,.cis-terms-table td{padding:8px 12px;text-align:right;white-space:nowrap;border-bottom:1px solid #eeeaf7}
+.cis-terms-table th:first-child,.cis-terms-table td:first-child,.cis-terms-table th:nth-child(2),.cis-terms-table td:nth-child(2){text-align:left}
+.cis-terms-table thead th{background:#f4f1fd;font-weight:600}
+.cis-terms-table tfoot td{font-weight:700;background:#faf9fe}

@@ -963,6 +963,111 @@ final class ContractCollectionController extends Controller
     }
 
 
+    /**
+     * Alteração de termos (reestruturação) a partir de uma proposta aprovada: as prestações em aberto passam a
+     * «Reestruturado» e o saldo (menos os perdões aprovados) passa a um novo plano com os termos da proposta.
+     * Não há movimento de Caixa. Prévia sem «confirmar»; gravação idempotente pela chave.
+     */
+    public function restructure(Request $request, string $numero)
+    {
+        $this->admin($request);
+        \App\Support\Permissions::require($request->user(), 'contratos.alterar');
+        abort_unless(ProposalController::termsReady(), 503, 'As propostas de alteração de termos ainda não estão activadas. Contacte o suporte técnico.');
+        $d = $request->validate([
+            'proposta_id' => ['required','integer','min:1'],
+            'confirmar' => ['nullable','boolean'],
+            'idempotency_key' => ['required_if:confirmar,true','nullable','uuid'],
+            'valor_confirmado' => ['required_if:confirmar,true','nullable','string','max:20'],
+            'motivo' => ['nullable','string','max:180'],
+        ]);
+        $commit = (bool) ($d['confirmar'] ?? false);
+        $reason = trim($d['motivo'] ?? '');
+        if ($commit) {
+            abort_unless(CashAccountLedger::flag('CIS_COLLECTION_WRITES_APPROVED'), 503, 'A gravação de cobranças está desactivada.');
+            abort_unless(mb_strlen($reason) >= 5, 422, 'Indique o motivo da operação.');
+        }
+        $today = now('Africa/Maputo')->toDateString();
+        $db = DB::connection('mysql_contract_writer');
+        $key = 'contract:terms:'.strtolower($d['idempotency_key'] ?? '');
+        $user = $request->user();
+        $repeat = $commit && $db->table('cis_contractos_historico')->where('operation_key',$key)->exists();
+        $proposal = ProposalController::checkForTerms((int) $d['proposta_id'], $numero, $user, $repeat);
+        $reserved = false;
+        if ($commit && !$repeat) { ProposalController::reserve((int) $proposal->id); $reserved = true; }
+        try {
+            $result = $db->transaction(function () use ($db,$numero,$d,$commit,$reason,$key,$user,$proposal,$today) {
+                $aliases = \App\Services\ContractNumbering::aliases($numero);
+                if ($commit && $db->table('cis_contractos_historico')->where('operation_key',$key)->exists()) {
+                    return ['registado'=>true,'repetido'=>true,'contrato'=>$numero,'notice'=>'Esta alteração de termos já tinha sido registada.'];
+                }
+                $q = $db->table('Contractos')->whereIn('Nr do Contracto',$aliases)->orderBy('Ordem');
+                $rows = ($commit ? $q->lockForUpdate() : $q)->get();
+                abort_if($rows->isEmpty(),404,'Contrato não encontrado.');
+                $first = $rows->first();
+                abort_if(($first->{'Estado do Contrato'} ?? '') === 'Abatido',409,'O contrato está abatido: não se alteram os termos.');
+                $bal = \App\Support\ContractRestructure::balance($rows,$today);
+                abort_if($bal['prestacoes'] === 0,409,'O contrato não tem prestações em aberto.');
+                $plan = \App\Support\ContractRestructure::plan($bal, \App\Support\ContractRestructure::termsOf($proposal), $today);
+                abort_if($proposal->montante_aprovado !== null && $plan['novo_capital'] > (int) $proposal->montante_aprovado, 422,
+                    'O saldo a reestruturar ('.number_format($plan['novo_capital'],0,',',' ').' MT) é maior do que o aprovado na proposta ('
+                    .number_format((int) $proposal->montante_aprovado,0,',',' ').' MT). Faça nova proposta.');
+                $out = $plan + ['contrato'=>(string) $first->{'Nr do Contracto'},'proposta'=>$proposal->numero,'registado'=>false,'valor'=>CashAccountLedger::amount($plan['total_pagar']*100),
+                    'notice'=>'Prévia da alteração de termos.'];
+                if (!$commit) return $out;
+                abort_unless(CashAccountLedger::amount((int) round((float) str_replace(',','.',(string) $d['valor_confirmado'])*100)) === $out['valor'],409,
+                    'O saldo mudou desde a prévia. Reveja antes de confirmar.');
+
+                $actor = mb_substr((string) $user->name,0,255);
+                $note = mb_substr($reason.' | Proposta '.$proposal->numero,0,255);
+                $maxParcela = (int) $rows->max(fn ($r) => (int) $r->{'Nº da Parcela'});
+                $open = $rows->filter(fn ($r) => in_array($r->Estado,\App\Support\ContractRestructure::OPEN,true));
+                foreach ($open as $row) {
+                    $db->table('Contractos')->where('Ordem',$row->Ordem)->update(['Estado'=>'Reestruturado','Situação de Pagamento'=>'Reestruturado']);
+                    $after = $db->table('Contractos')->where('Ordem',$row->Ordem)->first();
+                    ContractHistory::record($db,['contract_number'=>$first->{'Nr do Contracto'},'installment_ordem'=>(int) $row->Ordem,
+                        'installment_number'=>(int) $row->{'Nº da Parcela'},'operation'=>'reestruturacao','before'=>$row,'after'=>$after,
+                        'reason'=>$note,'operation_key'=>$key,'performed_by'=>(int) $user->id]);
+                }
+                // Novas prestações: atributos do contrato + termos novos.
+                $cols = $db->getSchemaBuilder()->getColumnListing('Contractos');
+                $base = array_intersect_key((array) $first, array_flip(['Nr do Contracto','Nº','Nome do Cliente','Nº de Cliente','Quantia Creditada','% de Multa',
+                    'Forma de Pagamento','Disponibilidade','Cidade','Codigo Cliente','Intervalo']));
+                $k = count($plan['prestacoes']);
+                $terms = \App\Support\ContractRestructure::termsOf($proposal);
+                foreach ($plan['prestacoes'] as $i => $p) {
+                    $attrs = $base + [
+                        'M. Pagamento'=>$plan['modalidade'],'Estratégia de Cálculo'=>$plan['estrategia_calculo'],'Prazo/Duração'=>$plan['prazo'],
+                        '% de Juro'=>(int) round((float) $terms['taxa']),'Tipo de Juro'=>$terms['tipo_juro'],'Data de Inicio'=>$today,'Data Final'=>$plan['data_final'],
+                        'Data de Cobrança'=>$p['vencimento'],'Capital'=>$p['capital'],'Amortização'=>$p['amortizacao'],'Valor a Pagar'=>$p['pagar'],
+                        'Data de Pagamento'=>null,'Valor de Juros'=>$p['juros'],'Valor de Multa'=>0,'Valor Pago'=>0,'Estado'=>'Pendente',
+                        'Estado do Contrato'=>'Em Progresso','Nº da Parcela'=>$maxParcela+$i+1,'Nº de Prestações'=>$maxParcela+$k,
+                        'Column1'=>$plan['modalidade'],'Dias'=>0,'Situação de Pagamento'=>'Em Progresso','usuario'=>$actor,
+                    ];
+                    $attrs = array_intersect_key($attrs, array_flip($cols));
+                    [$sql,$bind] = \App\Services\LegacyContractInsert::statement($attrs);
+                    $db->insert($sql,$bind);
+                }
+                $created = $db->table('Contractos')->whereIn('Nr do Contracto',$aliases)->where('Nº da Parcela','>',$maxParcela)->where('Estado','Pendente')->orderBy('Ordem')->get();
+                abort_unless($created->count() === $k,409,'Falha na verificação transaccional; alterações revertidas.');
+                foreach ($created as $row) {
+                    ContractHistory::record($db,['contract_number'=>$first->{'Nr do Contracto'},'installment_ordem'=>(int) $row->Ordem,
+                        'installment_number'=>(int) $row->{'Nº da Parcela'},'operation'=>'reestruturacao','before'=>null,'after'=>$row,
+                        'amount'=>CashAccountLedger::amount((int) $row->{'Valor a Pagar'}*100),'reason'=>$note,'operation_key'=>$key,'performed_by'=>(int) $user->id]);
+                }
+                $db->table('Contractos')->whereIn('Nr do Contracto',$aliases)->update(['Data Final'=>$plan['data_final'],'Estado do Contrato'=>'Em Progresso']);
+                return ['registado'=>true,'notice'=>'Novos termos aplicados: '.$k.' prestação(ões) a partir de '.implode('/',array_reverse(explode('-',$plan['prestacoes'][0]['vencimento']))).'.'] + $out;
+            },3);
+        } catch (\Throwable $e) {
+            if ($reserved) ProposalController::release((int) $proposal->id);
+            throw $e;
+        }
+        if ($reserved) {
+            if (!empty($result['registado']) && empty($result['repetido'])) ProposalController::linkTerms((int) $proposal->id, (string) $result['contrato'], (int) $user->id);
+            else ProposalController::release((int) $proposal->id);
+        }
+        return response()->json($result)->header('Cache-Control','no-store, private');
+    }
+
     /** Alterações de crédito e recuperação de saldo abatido. */
     public function creditChange(Request $request, string $numero)
     {
